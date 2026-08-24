@@ -122,6 +122,8 @@ export const CONTROL_LEGEND: { action: string; kbm: string; pad: string; touch: 
   { action: "Camera", kbm: "V", pad: "L3", touch: "View" },
   { action: "Weapon bag", kbm: "I / X / Tab", pad: "Select", touch: "Bag" },
   { action: "Open map", kbm: "M", pad: "Touch pad", touch: "Map" },
+  { action: "Holo waypoint", kbm: "M · click court", pad: "Touch pad", touch: "Map · tap court" },
+  { action: "Fullscreen", kbm: "Title / atlas", pad: "—", touch: "Title / atlas" },
   { action: "Active skill", kbm: "Q", pad: "—", touch: "Ember" },
   { action: "Skill tree", kbm: "K", pad: "—", touch: "Tree" },
   { action: "Ankh resistance", kbm: "—", pad: "R2 adaptive", touch: "—" },

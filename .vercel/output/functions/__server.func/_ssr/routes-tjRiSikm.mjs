@@ -1,20 +1,15 @@
-import { i as __toESM } from "../_runtime.mjs";
-import { I as require_jsx_runtime, L as require_react } from "../_libs/@tanstack/react-router+[...].mjs";
+import { o as __toESM } from "../_runtime.mjs";
+import { B as require_react, _ as Link, b as require_jsx_runtime } from "../_libs/@tanstack/react-router+[...].mjs";
+import { a as getServerFnById, i as TSS_SERVER_FUNCTION, r as createServerFn, s as __exportAll } from "./ssr.mjs";
+import { Ht as array, Jt as object, Xt as record, Zt as string, qt as number } from "../_libs/@better-auth/core+[...].mjs";
+import { i as signOut, t as authClient } from "./client-B40BzJxt.mjs";
+import { t as authMiddleware } from "./middleware-BFXzffR-.mjs";
+import { C as Mesh, T as MeshStandardMaterial, W as TorusGeometry, _ as Group, d as CylinderGeometry, l as Color, w as MeshBasicMaterial } from "../_libs/three.mjs";
 import { t as create } from "../_libs/zustand.mjs";
-import { a as ChevronRight, i as Pause, n as Volume2, o as ChevronLeft, t as VolumeX } from "../_libs/lucide-react.mjs";
-//#region node_modules/.nitro/vite/services/ssr/assets/routes-BLhG3tWY.js
+import { a as Maximize2, c as ChevronLeft, i as Pause, n as Volume2, o as Github, s as ChevronRight, t as VolumeX } from "../_libs/lucide-react.mjs";
+//#region node_modules/.nitro/vite/services/ssr/assets/routes-tjRiSikm.js
 var import_react = /* @__PURE__ */ __toESM(require_react());
 var import_jsx_runtime = require_jsx_runtime();
-var __defProp = Object.defineProperty;
-var __exportAll = (all, no_symbols) => {
-	let target = {};
-	for (var name in all) __defProp(target, name, {
-		get: all[name],
-		enumerable: true
-	});
-	if (!no_symbols) __defProp(target, Symbol.toStringTag, { value: "Module" });
-	return target;
-};
 /** Standard Gamepad mapping (W3C). Do not cache the Gamepad object — poll each frame. */
 var PAD = {
 	JUMP: 0,
@@ -159,6 +154,18 @@ var CONTROL_LEGEND = [
 		kbm: "M",
 		pad: "Touch pad",
 		touch: "Map"
+	},
+	{
+		action: "Holo waypoint",
+		kbm: "M · click court",
+		pad: "Touch pad",
+		touch: "Map · tap court"
+	},
+	{
+		action: "Fullscreen",
+		kbm: "Title / atlas",
+		pad: "—",
+		touch: "Title / atlas"
 	},
 	{
 		action: "Active skill",
@@ -431,6 +438,222 @@ function loadSavedCode() {
 	persistCode(n);
 	shareCodeUrl(n);
 	return n;
+}
+var POLYGON_NAMES = {
+	3: "Triangle",
+	4: "Quad",
+	5: "Pentagon",
+	6: "Hexagon",
+	7: "Heptagon",
+	8: "Octagon",
+	9: "Nonagon",
+	10: "Decagon",
+	12: "Dodecagon"
+};
+function getPolygonMath(sides) {
+	const n = Math.max(3, Math.floor(sides));
+	const triangles = n - 2;
+	const angleSumDeg = triangles * 180;
+	return {
+		sides: n,
+		triangles,
+		angleSumDeg,
+		interiorAngleDeg: angleSumDeg / n,
+		name: POLYGON_NAMES[n] ?? `${n}-gon`
+	};
+}
+/** Unit polygon, point-up, XY. */
+function polygonXY(sides, radius = 1, rotationRad = 0) {
+	const n = Math.max(3, Math.floor(sides));
+	const step = Math.PI * 2 / n;
+	const out = [];
+	for (let i = 0; i < n; i++) {
+		const a = i * step + rotationRad - Math.PI / 2;
+		out.push({
+			x: Math.cos(a) * radius,
+			y: Math.sin(a) * radius
+		});
+	}
+	return out;
+}
+/** Morph between two regular polygons (automatic graphics). */
+function morphPolygonXY(sidesF, radius = 1, rotationRad = 0) {
+	const a = Math.max(3, Math.floor(sidesF));
+	const t = Math.min(1, Math.max(0, sidesF - a));
+	if (t < 1e-4) return polygonXY(a, radius, rotationRad);
+	const b = a + 1;
+	const samples = Math.max(a, b) * 4;
+	const va = polygonXY(a, radius, rotationRad);
+	const vb = polygonXY(b, radius, rotationRad);
+	const out = [];
+	for (let i = 0; i < samples; i++) {
+		const u = i / samples;
+		const pa = sampleLoop(va, u);
+		const pb = sampleLoop(vb, u);
+		out.push({
+			x: pa.x + (pb.x - pa.x) * t,
+			y: pa.y + (pb.y - pa.y) * t
+		});
+	}
+	return out;
+}
+function sampleLoop(verts, u) {
+	const n = verts.length;
+	const f = (u % 1 + 1) % 1 * n;
+	const i = Math.floor(f);
+	const t = f - i;
+	const a = verts[i];
+	const b = verts[(i + 1) % n];
+	return {
+		x: a.x + (b.x - a.x) * t,
+		y: a.y + (b.y - a.y) * t
+	};
+}
+var MapRatioEngine = class {
+	scaleFactor;
+	constructor(mapRatio = 1) {
+		this.scaleFactor = mapRatio < 1 && mapRatio > 0 ? 1 / mapRatio : mapRatio || 1;
+	}
+	worldToMap(dist) {
+		return dist / this.scaleFactor;
+	}
+	mapToWorld(dist) {
+		return dist * this.scaleFactor;
+	}
+	scaleByPercent(value, percent) {
+		return value * (percent / 100);
+	}
+	offset(value, delta) {
+		return value + delta;
+	}
+	transform(value, percent = 100, offset = 0) {
+		return this.offset(this.scaleByPercent(value, percent), offset);
+	}
+};
+/** Picture pixels → world radius, with % / + / −. */
+var PictureSizeMapper = class {
+	ratio;
+	constructor(mapRatio = 1) {
+		this.ratio = new MapRatioEngine(mapRatio);
+	}
+	pictureToWorldRadius(width, height, percent = 100, offset = 0) {
+		const base = Math.max(1, Math.min(width, height)) / 512;
+		return this.ratio.transform(base, percent, offset);
+	}
+};
+/**
+* Holographic renderer — Three.js materials + Canvas 2D scanlines.
+* Cheap: no PMREM, no ReadPixels. Scan + fresnel via onBeforeCompile.
+*/
+var HOLO_CYAN = 8255999;
+var holoMats = /* @__PURE__ */ new Set();
+function patchHolo(shader, mat) {
+	shader.uniforms.uHoloTime = { value: 0 };
+	shader.fragmentShader = "uniform float uHoloTime;\n" + shader.fragmentShader.replace("#include <dithering_fragment>", `
+      float hScan = 0.84 + 0.16 * sin(gl_FragCoord.y * 0.38 + uHoloTime * 7.4);
+      float hBand = 0.92 + 0.08 * sin(uHoloTime * 1.7 + gl_FragCoord.x * 0.01);
+      gl_FragColor.rgb *= hScan * hBand;
+      gl_FragColor.rgb += vec3(0.04, 0.38, 0.44) * (0.18 + 0.12 * sin(uHoloTime * 3.1));
+      #include <dithering_fragment>
+      `);
+	mat.userData.uHoloTime = shader.uniforms.uHoloTime;
+}
+function createHoloMaterial(hex, opts) {
+	const color = new Color(hex);
+	const mat = new MeshStandardMaterial({
+		color,
+		emissive: color.clone().multiplyScalar(.42),
+		emissiveIntensity: opts?.emissive ?? .72,
+		roughness: opts?.roughness ?? .26,
+		metalness: opts?.metalness ?? .48,
+		transparent: true,
+		opacity: opts?.opacity ?? .93,
+		side: 2,
+		envMapIntensity: .35
+	});
+	mat.onBeforeCompile = (shader) => patchHolo(shader, mat);
+	mat.customProgramCacheKey = () => "crimson-holo-std-v7";
+	holoMats.add(mat);
+	return mat;
+}
+function createHoloAdd(hex = HOLO_CYAN, opacity = .42) {
+	const mat = new MeshBasicMaterial({
+		color: hex,
+		transparent: true,
+		opacity,
+		blending: 2,
+		depthWrite: false,
+		side: 2,
+		toneMapped: false
+	});
+	mat.onBeforeCompile = (shader) => patchHolo(shader, mat);
+	mat.customProgramCacheKey = () => "crimson-holo-add-v7";
+	holoMats.add(mat);
+	return mat;
+}
+function tickHolo(time) {
+	for (const m of holoMats) {
+		const u = m.userData.uHoloTime;
+		if (u) u.value = time;
+	}
+}
+/** Vertical holographic beacon at a world XZ. */
+function createHoloBeam(hex = HOLO_CYAN) {
+	const g = new Group();
+	const shaft = new Mesh(new CylinderGeometry(.07, .22, 22, 8, 1, true), createHoloAdd(hex, .38));
+	shaft.position.y = 11;
+	g.add(shaft);
+	const ring = new Mesh(new TorusGeometry(.7, .04, 8, 24), createHoloAdd(hex, .7));
+	ring.rotation.x = Math.PI / 2;
+	ring.position.y = .12;
+	g.add(ring);
+	g.userData.holoBeam = true;
+	return g;
+}
+function drawHoloScanlines(ctx, w, h, t) {
+	const scanY = t * .09 % (h + 48) - 24;
+	const grad = ctx.createLinearGradient(0, scanY - 20, 0, scanY + 20);
+	grad.addColorStop(0, "rgba(0,229,255,0)");
+	grad.addColorStop(.5, "rgba(0,229,255,0.2)");
+	grad.addColorStop(1, "rgba(255,0,51,0)");
+	ctx.fillStyle = grad;
+	ctx.fillRect(0, scanY - 20, w, 40);
+	ctx.globalAlpha = .07;
+	for (let y = 0; y < h; y += 3) {
+		ctx.fillStyle = y % 6 === 0 ? "#00e5ff" : "#ff0033";
+		ctx.fillRect(0, y, w, 1);
+	}
+	ctx.globalAlpha = 1;
+}
+function drawHoloGrid(ctx, w, h, step = 28) {
+	ctx.save();
+	ctx.strokeStyle = "rgba(255,0,51,0.12)";
+	ctx.lineWidth = 1;
+	for (let x = 0; x <= w; x += step) {
+		ctx.beginPath();
+		ctx.moveTo(x, 0);
+		ctx.lineTo(x, h);
+		ctx.stroke();
+	}
+	for (let y = 0; y <= h; y += step) {
+		ctx.beginPath();
+		ctx.moveTo(0, y);
+		ctx.lineTo(w, y);
+		ctx.stroke();
+	}
+	ctx.restore();
+}
+function drawHoloPolygon(ctx, cx, cy, sidesF, radius, color, rotation = 0) {
+	const verts = morphPolygonXY(sidesF, radius, rotation);
+	ctx.beginPath();
+	ctx.moveTo(cx + verts[0].x, cy + verts[0].y);
+	for (let i = 1; i < verts.length; i++) ctx.lineTo(cx + verts[i].x, cy + verts[i].y);
+	ctx.closePath();
+	ctx.fillStyle = color;
+	ctx.fill();
+	ctx.strokeStyle = "rgba(125,249,255,0.55)";
+	ctx.lineWidth = 1.4;
+	ctx.stroke();
 }
 var VIEW = {
 	rifle: 0,
@@ -1024,7 +1247,8 @@ var BRIEFING_BEATS = [
 	"Black crystal drinks the light. Above you the palace claws at a vault of crimson storm that is itself only the nearest arm of the Milky Way. Lightning the colour of arterial blood forks between spires while entire star fields turn slowly behind them.",
 	"No corridors. No rails. The grounds are open under the galactic arms. The only limit is the gate that seals the inner throne — and that gate does not open until four of the Six Names have been taken.",
 	"North — Vaelith, First Flame, ember pylons, Spark Rifle. West — Rynara, Weaver of Runes, floating law stones, Rune Caster. East — Sanguara, Blood of the Cosmos, living red canals, Sanguine Pulse. Sky stairs — Nyxara, Night Ascendant, night rune.",
-	"The gate opens after four outer Names. Inside: Eryndra. Final: Aelith under the galactic core. The palace that walks."
+	"The gate opens after four outer Names. Inside: Eryndra. Final: Aelith under the galactic core. The palace that walks.",
+	"Three extra courts sit beyond the Six Names cycle. Southeast of the Threshold: Kaelith Forge, ember anvil. Southwest: Vespera Hollow, whisper well. Northeast of Vaelith: Ankh Spire, climb of law. Press M for the holographic atlas — click a court to lock a waypoint. Fullscreen the HTML5 atlas from the title."
 ];
 var CODEX_SECTIONS = [
 	{
@@ -1051,7 +1275,11 @@ var CODEX_SECTIONS = [
 	},
 	{
 		heading: "The Open Palace Grounds",
-		body: ["There are no corridors here. No loading screens. No polite sequence of rooms that force you along a narrative rail. The palace floats between realities the way a thought floats between one mind and another—partially present, partially elsewhere, entirely hungry. You may walk any direction the moment you arrive. The only limit is the gate that seals the inner throne, and that gate does not open until four of the Six Names have been taken and the runes that form them have been burned into your weapons, your blood, and the memory of the place that watches you.", "The grounds themselves are vast. North of the main staircase the crystal plain rises into a field of ember pylons—tall, cracked monoliths that leak sparks of pure first-fire. West, beyond a low ridge of black glass, lies an archive of floating hieroglyph stones that rotate slowly in the air, each face covered in law-runes that rewrite themselves when no one is looking. East, the canals begin: wide, silent channels of liquid crimson that reflect the storm above and sometimes, when the light is wrong, reflect faces that are not yours. Skyward, platforms of dark stone hang without support, connected by bridges of frozen lightning, climbing toward the western rise where night itself seems thicker."]
+		body: [
+			"There are no corridors here. No loading screens. No polite sequence of rooms that force you along a narrative rail. The palace floats between realities the way a thought floats between one mind and another—partially present, partially elsewhere, entirely hungry. You may walk any direction the moment you arrive. The only limit is the gate that seals the inner throne, and that gate does not open until four of the Six Names have been taken and the runes that form them have been burned into your weapons, your blood, and the memory of the place that watches you.",
+			"The grounds themselves are vast. North of the main staircase the crystal plain rises into a field of ember pylons—tall, cracked monoliths that leak sparks of pure first-fire. West, beyond a low ridge of black glass, lies an archive of floating hieroglyph stones that rotate slowly in the air, each face covered in law-runes that rewrite themselves when no one is looking. East, the canals begin: wide, silent channels of liquid crimson that reflect the storm above and sometimes, when the light is wrong, reflect faces that are not yours. Skyward, platforms of dark stone hang without support, connected by bridges of frozen lightning, climbing toward the western rise where night itself seems thicker.",
+			"Three extra maps were cut from the original cycle and then remembered. Kaelith Forge burns southeast of spawn — an ember anvil court where constructs still hammer law into the sky. Vespera Hollow sinks southwest — a whisper well of night-violet pylons. Ankh Spire climbs northeast of Vaelith, a stair of living metal toward a hanging ankh of pure arterial light. A holographic table on the Threshold plaza projects every court. Open the atlas with M."
+		]
 	},
 	{
 		heading: "Vaelith — First Flame",
@@ -1799,8 +2027,45 @@ var CHECKPOINTS = [
 		y: 0,
 		z: -8,
 		yaw: 0
+	},
+	{
+		id: "kaelith",
+		name: "Kaelith Forge",
+		x: 78,
+		y: 0,
+		z: 68,
+		yaw: -Math.PI / 2
+	},
+	{
+		id: "vespera",
+		name: "Vespera Hollow",
+		x: -78,
+		y: 0,
+		z: 68,
+		yaw: Math.PI / 2
+	},
+	{
+		id: "ankh-spire",
+		name: "Ankh Spire",
+		x: 78,
+		y: 0,
+		z: -72,
+		yaw: Math.PI
 	}
 ];
+function emptySave(code = "63821") {
+	return {
+		version: 4,
+		code,
+		runes: [],
+		skills: ["ember-fortitude"],
+		skillPts: 2,
+		characterId: "warden",
+		checkpoint: CHECKPOINTS[0] ?? null,
+		pity: {},
+		kills: 0
+	};
+}
 function loadRun() {
 	try {
 		const raw = localStorage.getItem(KEY);
@@ -1815,6 +2080,7 @@ function loadRun() {
 function saveRun(save) {
 	try {
 		localStorage.setItem(KEY, JSON.stringify(save));
+		window.dispatchEvent(new CustomEvent("crimson-run-save"));
 	} catch {}
 }
 function nearestCheckpoint(x, z, max = 4.2) {
@@ -1828,6 +2094,515 @@ function nearestCheckpoint(x, z, max = 4.2) {
 		}
 	}
 	return best;
+}
+var MAP_LANDMARKS = [
+	{
+		id: "vaelith",
+		x: 0,
+		z: -82,
+		kind: "rune",
+		label: "Vaelith"
+	},
+	{
+		id: "rynara",
+		x: -78,
+		z: 0,
+		kind: "rune",
+		label: "Rynara"
+	},
+	{
+		id: "sanguara",
+		x: 80,
+		z: 4,
+		kind: "rune",
+		label: "Sanguara"
+	},
+	{
+		id: "nyxara",
+		x: -52,
+		z: -52,
+		kind: "rune",
+		label: "Nyxara"
+	},
+	{
+		id: "eryndra",
+		x: 0,
+		z: -15,
+		kind: "rune",
+		label: "Eryndra"
+	},
+	{
+		id: "gate",
+		x: 0,
+		z: 22,
+		kind: "gate",
+		label: "Gate"
+	},
+	{
+		id: "palace",
+		x: 0,
+		z: -8,
+		kind: "palace",
+		label: "Palace"
+	},
+	{
+		id: "spawn",
+		x: 0,
+		z: 68,
+		kind: "palace",
+		label: "Threshold"
+	},
+	{
+		id: "kaelith",
+		x: 78,
+		z: 68,
+		kind: "extra",
+		label: "Kaelith Forge"
+	},
+	{
+		id: "vespera",
+		x: -78,
+		z: 68,
+		kind: "extra",
+		label: "Vespera Hollow"
+	},
+	{
+		id: "ankh-spire",
+		x: 78,
+		z: -72,
+		kind: "extra",
+		label: "Ankh Spire"
+	}
+];
+/**
+* Painted atlas landmarks (world-map.jpg):
+* Nyxara top, palace center, Threshold bottom, Vaelith left, Sanguara right, Rynara lower-left.
+* Inverse-distance maps live world coords onto that painting.
+*/
+var CAL = [
+	{
+		x: 0,
+		z: 68,
+		u: .5,
+		v: .9
+	},
+	{
+		x: 0,
+		z: 48,
+		u: .5,
+		v: .8
+	},
+	{
+		x: 0,
+		z: 22,
+		u: .5,
+		v: .66
+	},
+	{
+		x: 0,
+		z: -8,
+		u: .5,
+		v: .48
+	},
+	{
+		x: 0,
+		z: -15,
+		u: .5,
+		v: .4
+	},
+	{
+		x: 0,
+		z: -82,
+		u: .2,
+		v: .4
+	},
+	{
+		x: -78,
+		z: 0,
+		u: .2,
+		v: .78
+	},
+	{
+		x: 80,
+		z: 4,
+		u: .84,
+		v: .46
+	},
+	{
+		x: -52,
+		z: -52,
+		u: .42,
+		v: .1
+	},
+	{
+		x: 40,
+		z: 10,
+		u: .7,
+		v: .52
+	},
+	{
+		x: -40,
+		z: 10,
+		u: .32,
+		v: .58
+	},
+	{
+		x: 78,
+		z: 68,
+		u: .86,
+		v: .86
+	},
+	{
+		x: -78,
+		z: 68,
+		u: .14,
+		v: .86
+	},
+	{
+		x: 78,
+		z: -72,
+		u: .86,
+		v: .18
+	}
+];
+var atlas = null;
+var atlasWaiters = [];
+function ensureMapArt() {
+	if (!atlas) {
+		atlas = new Image();
+		atlas.crossOrigin = "anonymous";
+		atlas.decoding = "async";
+		atlas.onload = () => {
+			for (const fn of atlasWaiters.splice(0)) fn();
+		};
+		atlas.src = "/ui/world-map.jpg";
+	}
+	return atlas;
+}
+function onMapArtReady(fn) {
+	const img = ensureMapArt();
+	if (img.complete && img.naturalWidth > 0) fn();
+	else atlasWaiters.push(fn);
+}
+function worldToMapUV(x, z) {
+	let wu = 0;
+	let wv = 0;
+	let w = 0;
+	for (const c of CAL) {
+		const dx = x - c.x;
+		const dz = z - c.z;
+		const d2 = dx * dx + dz * dz;
+		if (d2 < .25) return {
+			u: c.u,
+			v: c.v
+		};
+		const wt = 1 / (d2 * d2);
+		wu += c.u * wt;
+		wv += c.v * wt;
+		w += wt;
+	}
+	return {
+		u: Math.min(.98, Math.max(.02, wu / w)),
+		v: Math.min(.98, Math.max(.02, wv / w))
+	};
+}
+/** Canvas heading so the pip points the way the hunter is actually walking on the painting. */
+function headingOnMap(x, z, yaw) {
+	const here = worldToMapUV(x, z);
+	const ahead = worldToMapUV(x - Math.sin(yaw) * 10, z - Math.cos(yaw) * 10);
+	return Math.atan2(ahead.u - here.u, -(ahead.v - here.v));
+}
+function drawSatNav(ctx, w, h, frame, waypoint) {
+	if (!frame || !w || !h) return;
+	ensureMapArt();
+	const cx = w / 2;
+	const cy = h / 2;
+	const r = Math.min(w, h) * .48;
+	ctx.clearRect(0, 0, w, h);
+	ctx.save();
+	ctx.beginPath();
+	ctx.arc(cx, cy, r, 0, Math.PI * 2);
+	ctx.clip();
+	const you = worldToMapUV(frame.x, frame.z);
+	const zoom = 2.35;
+	ctx.save();
+	ctx.translate(cx, cy);
+	ctx.scale(zoom, zoom);
+	ctx.translate(-you.u * w, -you.v * h);
+	if (atlas && atlas.complete && atlas.naturalWidth > 0) {
+		ctx.imageSmoothingEnabled = true;
+		ctx.imageSmoothingQuality = "high";
+		ctx.drawImage(atlas, 0, 0, w, h);
+	} else {
+		ctx.fillStyle = "#140308";
+		ctx.fillRect(0, 0, w, h);
+	}
+	ctx.restore();
+	ctx.fillStyle = "rgba(8,0,2,0.12)";
+	ctx.fillRect(0, 0, w, h);
+	const pip = (x, z) => {
+		const uv = worldToMapUV(x, z);
+		return {
+			sx: cx + (uv.u - you.u) * w * zoom,
+			sy: cy + (uv.v - you.v) * h * zoom
+		};
+	};
+	for (const mark of MAP_LANDMARKS) {
+		const p = pip(mark.x, mark.z);
+		if (mark.kind === "extra") {
+			ctx.save();
+			ctx.translate(p.sx, p.sy);
+			ctx.rotate(Math.PI / 4);
+			ctx.fillStyle = "#ff8844";
+			ctx.strokeStyle = "#ffe0c0";
+			ctx.lineWidth = 1.2;
+			ctx.fillRect(-3.5, -3.5, 7, 7);
+			ctx.strokeRect(-3.5, -3.5, 7, 7);
+			ctx.restore();
+			continue;
+		}
+		if (mark.kind !== "rune") continue;
+		const claimed = (frame.runes || []).includes(mark.id);
+		ctx.fillStyle = claimed ? "#c41e3a" : "#e8c070";
+		ctx.strokeStyle = claimed ? "#ff6688" : "#fff4c8";
+		ctx.lineWidth = 1.4;
+		ctx.beginPath();
+		ctx.arc(p.sx, p.sy, claimed ? 6 : 4, 0, Math.PI * 2);
+		ctx.fill();
+		ctx.stroke();
+	}
+	const gate = pip(0, 22);
+	ctx.fillStyle = frame.gateOpen ? "#44dd88" : "#c41e3a";
+	ctx.fillRect(gate.sx - 4, gate.sy - 4, 8, 8);
+	for (const m of frame.marks || []) {
+		const p = pip(m.x, m.z);
+		if (m.kind === "foe") {
+			ctx.fillStyle = "#ff3355";
+			ctx.fillRect(p.sx - 2, p.sy - 2, 4, 4);
+		} else if (m.kind === "ammo") {
+			ctx.fillStyle = "#88ccee";
+			ctx.fillRect(p.sx - 1.5, p.sy - 1.5, 3, 3);
+		} else {
+			ctx.fillStyle = "#44dd88";
+			ctx.beginPath();
+			ctx.arc(p.sx, p.sy, 2.2, 0, Math.PI * 2);
+			ctx.fill();
+		}
+	}
+	ctx.save();
+	ctx.translate(cx, cy);
+	ctx.rotate(headingOnMap(frame.x, frame.z, frame.yaw));
+	ctx.fillStyle = "#ff4466";
+	ctx.beginPath();
+	ctx.moveTo(0, -9);
+	ctx.lineTo(5.5, 7);
+	ctx.lineTo(0, 3);
+	ctx.lineTo(-5.5, 7);
+	ctx.closePath();
+	ctx.fill();
+	ctx.strokeStyle = "#e8d5c4";
+	ctx.lineWidth = 1.3;
+	ctx.stroke();
+	ctx.restore();
+	if (waypoint) {
+		const p = pip(waypoint.x, waypoint.z);
+		ctx.strokeStyle = "#7df9ff";
+		ctx.lineWidth = 1.6;
+		ctx.beginPath();
+		ctx.arc(p.sx, p.sy, 8, 0, Math.PI * 2);
+		ctx.stroke();
+	}
+	ctx.restore();
+}
+var GITHUB_PROFILE = "https://github.com/heads4281-spec";
+var GITHUB_REPO = "https://github.com/heads4281-spec/vivid-nova-garden-jade";
+var HOLO_ATLAS_HREF = "/html5/holographic-atlas.html";
+var EXTRA_MAPS_HREF = "/html5/extra-maps.html";
+var SHAPE_ENGINE_HREF = "/html5/shape-engine.html";
+var COLLISION_LAB_HREF = "/html5/collision-lab.html";
+/** Extra open-world courts beyond the Six Names cycle. */
+var EXTRA_MAPS = [
+	{
+		id: "kaelith",
+		x: 78,
+		z: 68,
+		label: "Kaelith Forge",
+		epithet: "Ember Anvil"
+	},
+	{
+		id: "vespera",
+		x: -78,
+		z: 68,
+		label: "Vespera Hollow",
+		epithet: "Whisper Well"
+	},
+	{
+		id: "ankh-spire",
+		x: 78,
+		z: -72,
+		label: "Ankh Spire",
+		epithet: "Climb of Law"
+	}
+];
+var LANDMARK_SIDES = {
+	threshold: 4,
+	spawn: 4,
+	vaelith: 5,
+	rynara: 6,
+	sanguara: 6,
+	nyxara: 7,
+	palace: 7,
+	gate: 8,
+	kaelith: 6,
+	vespera: 5,
+	"ankh-spire": 8
+};
+var WP_KEY = "crimson-holo-waypoint";
+var waypoint = null;
+var hydrated = false;
+function hydrateWaypoint() {
+	if (hydrated) return;
+	hydrated = true;
+	try {
+		const raw = localStorage.getItem(WP_KEY);
+		if (!raw) return;
+		const parsed = JSON.parse(raw);
+		if (parsed?.id && typeof parsed.x === "number") waypoint = parsed;
+	} catch {}
+}
+function persistWaypoint() {
+	try {
+		if (waypoint) localStorage.setItem(WP_KEY, JSON.stringify(waypoint));
+		else localStorage.removeItem(WP_KEY);
+	} catch {}
+}
+function getWaypoint() {
+	hydrateWaypoint();
+	return waypoint;
+}
+function pickHoloTarget(nx, ny) {
+	const x = nx * 220 - 110;
+	const z = ny * 220 - 110;
+	let best = null;
+	let d0 = 18;
+	for (const m of [...MAP_LANDMARKS, ...EXTRA_MAPS]) {
+		const d = Math.hypot(m.x - x, m.z - z);
+		if (d < d0) {
+			d0 = d;
+			best = {
+				id: m.id,
+				x: m.x,
+				z: m.z,
+				label: m.label || m.id
+			};
+		}
+	}
+	waypoint = best;
+	persistWaypoint();
+	return best;
+}
+function lockWaypoint(id) {
+	const m = [...MAP_LANDMARKS, ...EXTRA_MAPS].find((n) => n.id === id);
+	if (!m) {
+		waypoint = null;
+		persistWaypoint();
+		return null;
+	}
+	waypoint = {
+		id: m.id,
+		x: m.x,
+		z: m.z,
+		label: m.label || m.id
+	};
+	persistWaypoint();
+	return waypoint;
+}
+function toggleFullscreen(el) {
+	const node = el ?? document.documentElement;
+	if (!document.fullscreenElement) node.requestFullscreen?.();
+	else document.exitFullscreen?.();
+}
+function worldToHolo(x, z, w, h) {
+	return {
+		sx: (x + 110) / 220 * w,
+		sy: (z + 110) / 220 * h
+	};
+}
+/** Crimson holographic atlas — scanlines, morphing polygons, extra maps, live player. */
+function drawHoloAtlas(ctx, w, h, frame, t) {
+	hydrateWaypoint();
+	ctx.clearRect(0, 0, w, h);
+	ctx.fillStyle = "#050010";
+	ctx.fillRect(0, 0, w, h);
+	ctx.save();
+	ctx.translate(w * .5, h * .58);
+	ctx.scale(1, .62);
+	ctx.rotate(-8 * Math.PI / 180);
+	ctx.translate(-w * .5, -h * .5);
+	drawHoloGrid(ctx, w, h, Math.max(18, Math.floor(w / 22)));
+	ctx.strokeStyle = "rgba(196,30,58,0.85)";
+	ctx.lineWidth = 2;
+	ctx.shadowColor = "#ff0033";
+	ctx.shadowBlur = 14;
+	ctx.strokeRect(w * .04, h * .04, w * .92, h * .92);
+	ctx.shadowBlur = 0;
+	const pulse = .45 + Math.sin(t * .004) * .12;
+	for (const m of MAP_LANDMARKS) {
+		if (m.kind === "extra") continue;
+		const p = worldToHolo(m.x, m.z, w, h);
+		const claimed = Boolean(frame?.runes?.includes(m.id));
+		const sides = LANDMARK_SIDES[m.id] ?? (m.kind === "palace" ? 7 : 5);
+		const r = m.kind === "palace" ? 16 : m.kind === "gate" ? 11 : 12;
+		drawHoloPolygon(ctx, p.sx, p.sy, sides + Math.sin(t * .001 + sides) * .25, r, claimed ? `rgba(196,30,58,${.45 + pulse})` : "rgba(232,197,112,0.38)", t * 3e-4);
+	}
+	for (const m of EXTRA_MAPS) {
+		const p = worldToHolo(m.x, m.z, w, h);
+		const sides = LANDMARK_SIDES[m.id] ?? 6;
+		drawHoloPolygon(ctx, p.sx, p.sy, sides + .2, 11, `rgba(255,68,0,${.35 + pulse})`, t * 4e-4);
+	}
+	if (frame) {
+		const you = worldToHolo(frame.x, frame.z, w, h);
+		ctx.save();
+		ctx.translate(you.sx, you.sy);
+		ctx.rotate(frame.yaw);
+		ctx.fillStyle = "#ff4466";
+		ctx.beginPath();
+		ctx.moveTo(0, -11);
+		ctx.lineTo(6, 8);
+		ctx.lineTo(0, 4);
+		ctx.lineTo(-6, 8);
+		ctx.closePath();
+		ctx.fill();
+		ctx.restore();
+		for (const mark of frame.marks || []) {
+			if (mark.kind !== "foe") continue;
+			const p = worldToHolo(mark.x, mark.z, w, h);
+			ctx.fillStyle = "rgba(255,51,85,0.85)";
+			ctx.fillRect(p.sx - 2, p.sy - 2, 4, 4);
+		}
+	}
+	const wp = waypoint;
+	if (wp) {
+		const p = worldToHolo(wp.x, wp.z, w, h);
+		const ring = 10 + Math.sin(t * .006) * 4;
+		ctx.strokeStyle = "#7df9ff";
+		ctx.lineWidth = 1.6;
+		ctx.beginPath();
+		ctx.arc(p.sx, p.sy, ring, 0, Math.PI * 2);
+		ctx.stroke();
+	}
+	ctx.restore();
+	drawHoloScanlines(ctx, w, h, t);
+	ctx.fillStyle = "rgba(232,213,196,0.88)";
+	ctx.font = "11px ui-monospace, SF Mono, Menlo, monospace";
+	ctx.fillText("HOLO ATLAS · TYPE VII GROUNDS · ENGINE 7", 14, 20);
+	ctx.fillStyle = "rgba(125,249,255,0.8)";
+	ctx.fillText("Kaelith · Vespera · Ankh Spire · morphing courts", 14, 36);
+	if (frame) {
+		const uv = worldToMapUV(frame.x, frame.z);
+		ctx.fillStyle = "rgba(196,30,58,0.9)";
+		ctx.fillText(`FIX ${uv.u.toFixed(2)} / ${uv.v.toFixed(2)}`, 14, h - 16);
+	}
 }
 var BRANCH_HUE = {
 	strength: "currentColor",
@@ -1981,265 +2756,190 @@ function preloadArt(onProgress) {
 		}, 2800);
 	})]);
 }
-var MAP_LANDMARKS = [
-	{
-		id: "vaelith",
-		x: 0,
-		z: -82,
-		kind: "rune",
-		label: "Vaelith"
-	},
-	{
-		id: "rynara",
-		x: -78,
-		z: 0,
-		kind: "rune",
-		label: "Rynara"
-	},
-	{
-		id: "sanguara",
-		x: 80,
-		z: 4,
-		kind: "rune",
-		label: "Sanguara"
-	},
-	{
-		id: "nyxara",
-		x: -52,
-		z: -52,
-		kind: "rune",
-		label: "Nyxara"
-	},
-	{
-		id: "eryndra",
-		x: 0,
-		z: -15,
-		kind: "rune",
-		label: "Eryndra"
-	},
-	{
-		id: "gate",
-		x: 0,
-		z: 22,
-		kind: "gate",
-		label: "Gate"
-	},
-	{
-		id: "palace",
-		x: 0,
-		z: -8,
-		kind: "palace",
-		label: "Palace"
-	},
-	{
-		id: "spawn",
-		x: 0,
-		z: 68,
-		kind: "palace",
-		label: "Threshold"
-	}
-];
 /**
-* Painted atlas landmarks (world-map.jpg):
-* Nyxara top, palace center, Threshold bottom, Vaelith left, Sanguara right, Rynara lower-left.
-* Inverse-distance maps live world coords onto that painting.
+* Current user + loading state. Same behavior in live preview and when deployed:
+*   - Auth enabled -> the real signed-in user; `user` is `null` while
+*                            the session resolves (`isPending: true`) and when
+*                            signed out (`isPending: false`). Session comes from
+*                            Better Auth `useSession()` → `/api/auth/get-session`
+*                            (cookie when deployed; bearer in live preview).
+*   - Auth disabled (`VITE_AUTH_ENABLED=false`) -> `DEV_USER`, never pending.
+*
+* Protect a route by waiting out `isPending` before acting on `user` —
+* redirecting on `user: null` alone bounces signed-in visitors to sign-in on
+* every hard reload:
+*
+*   import { RedirectToSignIn } from "@/lib/auth/gates";
+*   const { user, isPending } = useCurrentUserState();
+*   if (isPending) return null;              // still resolving — don't redirect yet
+*   if (!user) return <RedirectToSignIn />;  // definitely signed out
+*
+* `authEnabled` is a module-level constant fixed at load, so the guarded hook
+* call keeps a stable hook order across every render of a given component.
 */
-var CAL = [
-	{
-		x: 0,
-		z: 68,
-		u: .5,
-		v: .9
-	},
-	{
-		x: 0,
-		z: 48,
-		u: .5,
-		v: .8
-	},
-	{
-		x: 0,
-		z: 22,
-		u: .5,
-		v: .66
-	},
-	{
-		x: 0,
-		z: -8,
-		u: .5,
-		v: .48
-	},
-	{
-		x: 0,
-		z: -15,
-		u: .5,
-		v: .4
-	},
-	{
-		x: 0,
-		z: -82,
-		u: .2,
-		v: .4
-	},
-	{
-		x: -78,
-		z: 0,
-		u: .2,
-		v: .78
-	},
-	{
-		x: 80,
-		z: 4,
-		u: .84,
-		v: .46
-	},
-	{
-		x: -52,
-		z: -52,
-		u: .42,
-		v: .1
-	},
-	{
-		x: 40,
-		z: 10,
-		u: .7,
-		v: .52
-	},
-	{
-		x: -40,
-		z: 10,
-		u: .32,
-		v: .58
-	}
-];
-var atlas = null;
-var atlasWaiters = [];
-function ensureMapArt() {
-	if (!atlas) {
-		atlas = new Image();
-		atlas.crossOrigin = "anonymous";
-		atlas.decoding = "async";
-		atlas.onload = () => {
-			for (const fn of atlasWaiters.splice(0)) fn();
-		};
-		atlas.src = "/ui/world-map.jpg";
-	}
-	return atlas;
-}
-function onMapArtReady(fn) {
-	const img = ensureMapArt();
-	if (img.complete && img.naturalWidth > 0) fn();
-	else atlasWaiters.push(fn);
-}
-function worldToMapUV(x, z) {
-	let wu = 0;
-	let wv = 0;
-	let w = 0;
-	for (const c of CAL) {
-		const dx = x - c.x;
-		const dz = z - c.z;
-		const d2 = dx * dx + dz * dz;
-		if (d2 < .25) return {
-			u: c.u,
-			v: c.v
-		};
-		const wt = 1 / (d2 * d2);
-		wu += c.u * wt;
-		wv += c.v * wt;
-		w += wt;
-	}
+function useCurrentUserState() {
+	const { data, isPending } = authClient.useSession();
+	const user = data?.user;
 	return {
-		u: Math.min(.98, Math.max(.02, wu / w)),
-		v: Math.min(.98, Math.max(.02, wv / w))
+		user: user ? {
+			id: user.id,
+			displayName: user.name ?? null,
+			primaryEmail: user.email ?? null,
+			profileImageUrl: user.image ?? null,
+			isDevFallback: false
+		} : null,
+		isPending
 	};
 }
-/** Canvas heading so the pip points the way the hunter is actually walking on the painting. */
-function headingOnMap(x, z, yaw) {
-	const here = worldToMapUV(x, z);
-	const ahead = worldToMapUV(x - Math.sin(yaw) * 10, z - Math.cos(yaw) * 10);
-	return Math.atan2(ahead.u - here.u, -(ahead.v - here.v));
-}
-function drawSatNav(ctx, w, h, frame) {
-	if (!frame || !w || !h) return;
-	ensureMapArt();
-	const cx = w / 2;
-	const cy = h / 2;
-	const r = Math.min(w, h) * .48;
-	ctx.clearRect(0, 0, w, h);
-	ctx.save();
-	ctx.beginPath();
-	ctx.arc(cx, cy, r, 0, Math.PI * 2);
-	ctx.clip();
-	const you = worldToMapUV(frame.x, frame.z);
-	const zoom = 2.35;
-	ctx.save();
-	ctx.translate(cx, cy);
-	ctx.scale(zoom, zoom);
-	ctx.translate(-you.u * w, -you.v * h);
-	if (atlas && atlas.complete && atlas.naturalWidth > 0) {
-		ctx.imageSmoothingEnabled = true;
-		ctx.imageSmoothingQuality = "high";
-		ctx.drawImage(atlas, 0, 0, w, h);
-	} else {
-		ctx.fillStyle = "#140308";
-		ctx.fillRect(0, 0, w, h);
-	}
-	ctx.restore();
-	ctx.fillStyle = "rgba(8,0,2,0.12)";
-	ctx.fillRect(0, 0, w, h);
-	const pip = (x, z) => {
-		const uv = worldToMapUV(x, z);
-		return {
-			sx: cx + (uv.u - you.u) * w * zoom,
-			sy: cy + (uv.v - you.v) * h * zoom
-		};
+var createSsrRpc = (functionId) => {
+	const url = "/_serverFn/" + functionId;
+	const serverFnMeta = { id: functionId };
+	const fn = async (...args) => {
+		return (await getServerFnById(functionId, { origin: "server" }))(...args);
 	};
-	for (const mark of MAP_LANDMARKS) {
-		if (mark.kind !== "rune") continue;
-		const p = pip(mark.x, mark.z);
-		const claimed = (frame.runes || []).includes(mark.id);
-		ctx.fillStyle = claimed ? "#c41e3a" : "#e8c070";
-		ctx.strokeStyle = claimed ? "#ff6688" : "#fff4c8";
-		ctx.lineWidth = 1.4;
-		ctx.beginPath();
-		ctx.arc(p.sx, p.sy, claimed ? 6 : 4, 0, Math.PI * 2);
-		ctx.fill();
-		ctx.stroke();
-	}
-	const gate = pip(0, 22);
-	ctx.fillStyle = frame.gateOpen ? "#44dd88" : "#c41e3a";
-	ctx.fillRect(gate.sx - 4, gate.sy - 4, 8, 8);
-	for (const m of frame.marks || []) {
-		const p = pip(m.x, m.z);
-		if (m.kind === "foe") {
-			ctx.fillStyle = "#ff3355";
-			ctx.fillRect(p.sx - 2, p.sy - 2, 4, 4);
-		} else if (m.kind === "ammo") {
-			ctx.fillStyle = "#88ccee";
-			ctx.fillRect(p.sx - 1.5, p.sy - 1.5, 3, 3);
-		} else {
-			ctx.fillStyle = "#44dd88";
-			ctx.beginPath();
-			ctx.arc(p.sx, p.sy, 2.2, 0, Math.PI * 2);
-			ctx.fill();
+	return Object.assign(fn, {
+		url,
+		serverFnMeta,
+		[TSS_SERVER_FUNCTION]: true
+	});
+};
+var checkpointSchema = object({
+	id: string().min(1).max(32),
+	name: string().min(1).max(64),
+	x: number(),
+	y: number(),
+	z: number(),
+	yaw: number()
+}).nullable();
+var saveSchema = object({
+	code: string().min(1).max(8),
+	runes: array(string()).max(8),
+	skills: array(string()).max(32),
+	skillPts: number().int().min(0).max(99),
+	characterId: string().min(1).max(32),
+	checkpoint: checkpointSchema.optional(),
+	pity: record(string(), number()).optional(),
+	kills: number().int().min(0).max(99999).optional()
+});
+var loadProgress = createServerFn({ method: "GET" }).middleware([authMiddleware]).handler(createSsrRpc("2e8bfa3424627069191a5f8f1408a3a1bf063549e46ba15a7b3ea6db6eeb01cb"));
+var saveProgress = createServerFn({ method: "POST" }).validator((input) => saveSchema.parse(input)).middleware([authMiddleware]).handler(createSsrRpc("5b2cc19255520ee706791ab651ff042d4b843eab0a79e7a4342205a4fe9de600"));
+function CloudSync() {
+	const { user, isPending } = useCurrentUserState();
+	const seed = useGame((s) => s.seed);
+	const character = useGame((s) => s.settings.character);
+	const tick = useGame((s) => s.hud.checkpoint);
+	const skills = useGame((s) => s.hud.skills);
+	const skillPts = useGame((s) => s.hud.skillPts);
+	const kills = useGame((s) => s.hud.kills);
+	const [tickLocal, setTickLocal] = (0, import_react.useState)(0);
+	const [cloudReady, setCloudReady] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => {
+		const onSave = () => setTickLocal((n) => n + 1);
+		window.addEventListener("crimson-run-save", onSave);
+		return () => window.removeEventListener("crimson-run-save", onSave);
+	}, []);
+	(0, import_react.useEffect)(() => {
+		if (isPending || !user || false) {
+			setCloudReady(false);
+			return;
 		}
-	}
-	ctx.save();
-	ctx.translate(cx, cy);
-	ctx.rotate(headingOnMap(frame.x, frame.z, frame.yaw));
-	ctx.fillStyle = "#ff4466";
-	ctx.beginPath();
-	ctx.moveTo(0, -9);
-	ctx.lineTo(5.5, 7);
-	ctx.lineTo(0, 3);
-	ctx.lineTo(-5.5, 7);
-	ctx.closePath();
-	ctx.fill();
-	ctx.strokeStyle = "#e8d5c4";
-	ctx.lineWidth = 1.3;
-	ctx.stroke();
-	ctx.restore();
-	ctx.restore();
+		let live = true;
+		loadProgress().then((save) => {
+			if (!live || !save) return;
+			useGame.getState().setCloudSave(save);
+			const urlCode = new URLSearchParams(window.location.search).get("code");
+			if (save.code && !urlCode) useGame.getState().loadCode(save.code);
+			if (save.characterId) useGame.getState().setCharacter(save.characterId);
+			const local = loadRun() ?? emptySave(save.code);
+			saveRun({
+				...local,
+				version: 4,
+				code: save.code || local.code,
+				runes: save.runes?.length ? save.runes : local.runes,
+				skills: save.skills?.length ? save.skills : local.skills,
+				skillPts: save.skillPts ?? local.skillPts,
+				characterId: save.characterId || local.characterId,
+				checkpoint: save.checkpoint ?? local.checkpoint,
+				pity: save.pity ?? local.pity,
+				kills: save.kills ?? local.kills
+			});
+		}).catch(() => void 0).finally(() => {
+			if (live) setCloudReady(true);
+		});
+		return () => {
+			live = false;
+		};
+	}, [isPending, user]);
+	(0, import_react.useEffect)(() => {
+		if (!cloudReady || isPending || !user || false) return;
+		const t = window.setTimeout(() => {
+			const run = loadRun();
+			saveProgress({ data: {
+				code: padCode(seed),
+				runes: run?.runes ?? [],
+				skills: run?.skills ?? skills,
+				skillPts: run?.skillPts ?? skillPts,
+				characterId: character,
+				checkpoint: run?.checkpoint ?? null,
+				pity: run?.pity ?? {},
+				kills: run?.kills ?? kills
+			} }).catch(() => void 0);
+		}, 1400);
+		return () => window.clearTimeout(t);
+	}, [
+		cloudReady,
+		isPending,
+		user,
+		seed,
+		character,
+		tick,
+		tickLocal,
+		skills,
+		skillPts,
+		kills
+	]);
+	return null;
+}
+function AuthSlot() {
+	const { user, isPending } = useCurrentUserState();
+	const [signingOut, setSigningOut] = (0, import_react.useState)(false);
+	if (isPending) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "h-11 w-28 animate-pulse rounded-md border border-border bg-surface/60",
+		"aria-hidden": true
+	});
+	if (!user) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link, {
+		to: "/login",
+		className: "inline-flex h-11 items-center rounded-md border border-border bg-surface/80 px-4 font-display text-xs tracking-[0.22em] text-fg hover:border-crimson",
+		children: "SIGN IN"
+	});
+	const label = user.displayName ?? user.primaryEmail ?? "Sovereign";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "flex items-center gap-2 rounded-md border border-border bg-surface/80 py-1 pl-1 pr-2",
+		children: [
+			user.profileImageUrl ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+				src: user.profileImageUrl,
+				alt: "",
+				className: "size-8 rounded-full object-cover"
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "grid size-8 place-items-center rounded-full bg-crimson/30 font-display text-xs text-fg",
+				children: label.charAt(0).toUpperCase()
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "hidden max-w-[9rem] truncate font-display text-[0.65rem] tracking-widest text-fg sm:inline",
+				children: label
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				disabled: signingOut,
+				onClick: () => {
+					setSigningOut(true);
+					signOut().catch(() => setSigningOut(false));
+				},
+				className: "h-8 px-1 font-display text-[0.6rem] tracking-widest text-muted hover:text-crimson disabled:opacity-50",
+				children: signingOut ? "…" : "OUT"
+			})
+		]
+	});
 }
 function GameApp() {
 	const screen = useGame((s) => s.screen);
@@ -2264,6 +2964,7 @@ function GameApp() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "relative h-dvh w-full overflow-hidden bg-bg font-sans text-fg",
 		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CloudSync, {}),
 			playing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlayView, {}, runId) : null,
 			screen === "title" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Title, {}) : null,
 			screen === "briefing" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Briefing, {}) : null,
@@ -2285,7 +2986,7 @@ function PlayView() {
 		if (!canvas) return;
 		let dead = false;
 		let game = null;
-		import("./engine-M9esvaXU.mjs").then(({ CrimsonGame }) => {
+		import("./engine-Dh4DU4tK.mjs").then(({ CrimsonGame }) => {
 			if (dead || !canvas) return;
 			game = new CrimsonGame(canvas);
 			gameRef.current = game;
@@ -2667,7 +3368,7 @@ function PulseMap() {
 			if (!c) return;
 			const ctx = c.getContext("2d");
 			if (!ctx) return;
-			drawSatNav(ctx, c.width, c.height, map);
+			drawSatNav(ctx, c.width, c.height, map, getWaypoint());
 		};
 		onMapArtReady(paint);
 		paint();
@@ -2792,52 +3493,83 @@ function WeaponBag() {
 function AtlasMap() {
 	const atlas = useGame((s) => s.hud.atlas);
 	const map = useGame((s) => s.hud.map);
+	const ref = (0, import_react.useRef)(null);
+	const wrapRef = (0, import_react.useRef)(null);
+	const [wp, setWp] = (0, import_react.useState)(getWaypoint());
+	(0, import_react.useEffect)(() => {
+		if (!atlas) return;
+		let raf = 0;
+		const loop = (t) => {
+			const c = ref.current;
+			if (!c) return;
+			const ctx = c.getContext("2d");
+			if (ctx) drawHoloAtlas(ctx, c.width, c.height, map, t);
+			raf = requestAnimationFrame(loop);
+		};
+		raf = requestAnimationFrame(loop);
+		return () => cancelAnimationFrame(raf);
+	}, [atlas, map]);
 	if (!atlas || !map) return null;
-	const you = worldToMapUV(map.x, map.z);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "absolute inset-0 z-30 grid place-items-center bg-bg/80 p-4",
+		className: "absolute inset-0 z-30 grid place-items-center bg-bg/85 p-3",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "relative w-[min(920px,96vw)]",
+			ref: wrapRef,
+			className: "holo-frame relative w-[min(920px,96vw)] overflow-hidden rounded-md border border-crimson/40 bg-raised",
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
-					src: "/ui/world-map.jpg",
-					alt: "Crimson Sovereign open world",
-					className: "w-full rounded-md border border-crimson/40"
-				}),
-				MAP_LANDMARKS.filter((m) => m.kind === "rune").map((m) => {
-					const uv = worldToMapUV(m.x, m.z);
-					const on = map.runes.includes(m.id);
-					return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: `absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-ember ${on ? "bg-crimson" : "bg-ember"}`,
-						style: {
-							left: `${uv.u * 100}%`,
-							top: `${uv.v * 100}%`
-						},
-						title: m.label || m.id
-					}, m.id);
-				}),
-				(map.marks || []).filter((m) => m.kind === "foe").slice(0, 24).map((m, i) => {
-					const uv = worldToMapUV(m.x, m.z);
-					return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "absolute size-1.5 -translate-x-1/2 -translate-y-1/2 bg-crimson",
-						style: {
-							left: `${uv.u * 100}%`,
-							top: `${uv.v * 100}%`
-						}
-					}, `foe-${i}`);
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "absolute size-0 border-x-[7px] border-b-[12px] border-x-transparent border-b-crimson -translate-x-1/2 -translate-y-full",
-					style: {
-						left: `${you.u * 100}%`,
-						top: `${you.v * 100}%`
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("canvas", {
+					ref,
+					width: 960,
+					height: 640,
+					className: "h-auto w-full cursor-crosshair",
+					"aria-label": "Holographic atlas",
+					onClick: (e) => {
+						const c = ref.current;
+						if (!c) return;
+						const r = c.getBoundingClientRect();
+						const nx = (e.clientX - r.left) / r.width;
+						const ny = (e.clientY - r.top) / r.height;
+						setWp(pickHoloTarget(nx, ny));
 					}
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "absolute right-2 top-2 rounded-md border border-border bg-bg/80 px-3 py-1 font-display text-xs tracking-widest text-fg",
-					onClick: () => window.__crimsonInput?.map?.(),
-					children: "Close · M"
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "absolute left-2 top-2 flex max-w-[70%] flex-wrap gap-1",
+					children: EXTRA_MAPS.map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "holo-chip rounded-sm border bg-bg/80 px-2 py-1 font-display text-[0.55rem] tracking-widest text-ember",
+						onClick: () => setWp(lockWaypoint(m.id)),
+						children: m.label
+					}, m.id))
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "absolute right-2 top-2 flex flex-wrap justify-end gap-1",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "rounded-md border border-border bg-bg/80 px-3 py-1 font-display text-xs tracking-widest text-fg",
+							onClick: () => toggleFullscreen(wrapRef.current),
+							children: "Fullscreen"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+							href: HOLO_ATLAS_HREF,
+							className: "rounded-md border border-border bg-bg/80 px-3 py-1 font-display text-xs tracking-widest text-holo",
+							children: "HTML5 atlas"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+							href: SHAPE_ENGINE_HREF,
+							className: "rounded-md border border-border bg-bg/80 px-3 py-1 font-display text-xs tracking-widest text-holo",
+							children: "Shapes"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "rounded-md border border-border bg-bg/80 px-3 py-1 font-display text-xs tracking-widest text-fg",
+							onClick: () => window.__crimsonInput?.map?.(),
+							children: "Close · M"
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "pointer-events-none absolute bottom-2 left-2 font-mono text-[0.65rem] tracking-widest text-holo",
+					children: wp ? `WAYPOINT · ${wp.label}` : "CLICK A COURT TO LOCK A WAYPOINT"
 				})
 			]
 		})
@@ -3048,6 +3780,10 @@ function Title() {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "relative flex min-h-dvh flex-col items-center px-6 pb-16 pt-14 text-center",
 				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "absolute right-4 top-4 z-10 sm:right-6 sm:top-6",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AuthSlot, {})
+					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 						className: "font-display text-[0.85rem] tracking-[0.45em] text-crimson/80",
 						children: "TYPE VII · FULL COLOUR CYCLE"
@@ -3100,6 +3836,7 @@ function Title() {
 								maxLength: 5,
 								inputMode: "numeric",
 								"aria-label": "Rune code",
+								suppressHydrationWarning: true,
 								className: "mx-2 h-9 w-[90px] border border-[#660000] bg-[#1a0505] text-center font-mono tracking-[0.2em] text-fg caret-crimson"
 							}),
 							"· 100 000 galactic myth cycles"
@@ -3146,6 +3883,39 @@ function Title() {
 								className: "px-3 py-1 font-display text-xs tracking-[0.2em] text-muted hover:text-fg",
 								onClick: () => openSettings("title"),
 								children: "Settings"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								className: "inline-flex items-center gap-1 px-3 py-1 font-display text-xs tracking-[0.2em] text-muted hover:text-fg",
+								onClick: () => toggleFullscreen(),
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Maximize2, { className: "size-3" }), "Fullscreen"]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
+								href: GITHUB_PROFILE,
+								target: "_blank",
+								rel: "noreferrer",
+								className: "inline-flex items-center gap-1 px-3 py-1 font-display text-xs tracking-[0.2em] text-muted hover:text-fg",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Github, { className: "size-3" }), "GitHub"]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+								href: HOLO_ATLAS_HREF,
+								className: "px-3 py-1 font-display text-xs tracking-[0.2em] text-holo hover:text-fg",
+								children: "Holo atlas"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+								href: SHAPE_ENGINE_HREF,
+								className: "px-3 py-1 font-display text-xs tracking-[0.2em] text-holo hover:text-fg",
+								children: "Shape engine"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+								href: COLLISION_LAB_HREF,
+								className: "px-3 py-1 font-display text-xs tracking-[0.2em] text-muted hover:text-fg",
+								children: "Collision"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+								href: EXTRA_MAPS_HREF,
+								className: "px-3 py-1 font-display text-xs tracking-[0.2em] text-ember hover:text-fg",
+								children: "Extra maps"
 							})
 						]
 					}),
@@ -3894,6 +4664,23 @@ function PauseMenu() {
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Ghost, {
 							onClick: () => setScreen("title"),
 							children: "Quit to title"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+							href: GITHUB_REPO,
+							target: "_blank",
+							rel: "noreferrer",
+							className: "inline-flex items-center justify-center gap-2 rounded-md border border-border bg-raised px-5 py-3 font-display text-sm tracking-[0.12em] text-fg",
+							children: "GitHub · heads4281-spec"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+							href: HOLO_ATLAS_HREF,
+							className: "inline-flex items-center justify-center gap-2 rounded-md border border-border bg-raised px-5 py-3 font-display text-sm tracking-[0.12em] text-holo",
+							children: "HTML5 holographic atlas"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+							href: SHAPE_ENGINE_HREF,
+							className: "inline-flex items-center justify-center gap-2 rounded-md border border-border bg-raised px-5 py-3 font-display text-sm tracking-[0.12em] text-holo",
+							children: "Shape engine"
 						})
 					]
 				}),
@@ -3998,4 +4785,4 @@ function Home() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GameApp, {});
 }
 //#endregion
-export { emptyActions as A, DEADZONE as C, STICK_SPRINT as D, PAD as E, ARM_FROM_DPAD as S, KEY$1 as T, padCode as _, saveRun as a, NAME_COLOR as b, useGame as c, nameById as d, CHARACTERS as f, mulberry32 as g, buildProfile as h, nearestCheckpoint as i, radialDeadzone as j, anyCode as k, GATE_MOMENT as l, WEAPONS as m, CHECKPOINTS as n, modsFrom as o, VIEW as p, loadRun as r, skillById as s, routes_exports as t, NAMES as u, streamSeed as v, INTERACT_GLYPH as w, colourShift as x, C as y };
+export { colourShift as A, radialDeadzone as B, polygonXY as C, streamSeed as D, padCode as E, PAD as F, STICK_SPRINT as I, DEADZONE as M, INTERACT_GLYPH as N, C as O, KEY$1 as P, anyCode as R, getPolygonMath as S, mulberry32 as T, createHoloBeam as _, nearestCheckpoint as a, MapRatioEngine as b, skillById as c, NAMES as d, nameById as f, createHoloAdd as g, WEAPONS as h, loadRun as i, ARM_FROM_DPAD as j, NAME_COLOR as k, useGame as l, VIEW as m, getWaypoint as n, saveRun as o, CHARACTERS as p, CHECKPOINTS as r, modsFrom as s, routes_exports as t, GATE_MOMENT as u, createHoloMaterial as v, buildProfile as w, PictureSizeMapper as x, tickHolo as y, emptyActions as z };

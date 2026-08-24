@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { Input } from "./input";
 import { GameAudio } from "./audio";
 import { World, circleHitsAABB } from "./world";
-import { SpatialHash, sweepSphereAABB, ENGINE as ENGINE_VER } from "./phys";
+import { SpatialHash, sweepSphereAABB, earliestSweep, depenetrateCircle, isWallBox, ENGINE as ENGINE_VER } from "./phys";
 import { GATE_MOMENT, NAMES, WEAPONS, VIEW, CHARACTERS, nameById } from "./story";
 import { buildProfile, padCode, mulberry32, streamSeed } from "./codes";
 import { useGame } from "./store";
@@ -19,6 +19,8 @@ import { ShapeGraphicsEngine } from "./shape-graphics-engine";
 import { FlowNav } from "./pathfind";
 import { rollLoot } from "./loot";
 import { CHECKPOINTS, nearestCheckpoint, saveRun, loadRun, type Checkpoint } from "./persist";
+import { tickHolo, createHoloBeam } from "./holographic";
+import { getWaypoint } from "./holo-map";
 
 const EYE = 1.58;
 const RADIUS = .38;
@@ -78,6 +80,7 @@ export class CrimsonGame {
 	pity = {};
 	flipT = 0;
 	flipYaw = 0;
+	wpBeam = null;
 	flipPitch0 = 0;
 	saveAcc = 0;
 	jumpWasHeld = false;
@@ -508,6 +511,7 @@ export class CrimsonGame {
 		this.spawnNpcs();
 		this.applyCloudSave();
 		this.dressPalace();
+		this.rebuildHash();
 		this.nav.rebuild(this.world.colliders);
 		const local = loadRun();
 		if (local?.checkpoint) this.checkpoint = local.checkpoint;
@@ -518,35 +522,13 @@ export class CrimsonGame {
 	dressPalace() {
 		this.shapes = new ShapeGraphicsEngine(this.scene, 1);
 		const ember = this.profile?.ember ?? 0xff2244;
-		for (let i = 0; i < 8; i++) {
-			const a = (i / 8) * Math.PI * 2;
-			const mesh = this.shapes.createExtrudedPolygon(`nave-${i}`, 7, 1.15, 2.4, ember);
-			mesh.position.set(Math.sin(a) * 18, 0, -12 + Math.cos(a) * 18);
-			mesh.userData.radius = 1;
-		}
-		for (let i = 0; i < 5; i++) {
-			const mesh = this.shapes.createSolidPolygon(`rune-disc-${i}`, 5 + (i % 3), 1.6 + i * 0.15, ember, 0.04);
-			mesh.position.set((i - 2) * 11, 0.04, 42);
-			mesh.userData.radius = 1;
-		}
-		const throne = this.shapes.createExtrudedPolygon("throne-knot", 8, 2.8, 1.1, 0xaa1122);
-		throne.position.set(0, 0, -10);
-		throne.userData.radius = 1;
-		for (const cp of CHECKPOINTS) {
-			const ox = cp.id === "threshold" ? 1.8 : 0;
-			const mesh = this.shapes.createExtrudedPolygon(`crystal-${cp.id}`, 6, 0.42, 1.8, ember);
-			mesh.position.set(cp.x + ox, 0, cp.z);
-			mesh.userData.radius = 1;
-			const lamp = new THREE.PointLight(ember, 1.4, 9, 1.6);
-			lamp.position.set(cp.x + ox, 1.8, cp.z);
-			this.scene.add(lamp);
-		}
+		this.shapes.dressPalace(ember, CHECKPOINTS);
 	}
 	rebuildHash() {
-		if (this.world) {
-			this.hash.rebuild(this.world.colliders);
-			this.nav.rebuild(this.world.colliders);
-		}
+		if (!this.world) return;
+		const extra = this.shapes?.colliders?.() ?? [];
+		this.hash.rebuild([...this.world.colliders, ...extra]);
+		this.nav.rebuild(this.hash.all);
 	}
 	nearBoxes(x, z, r) {
 		if (this.hash.all.length) return this.hash.query(x, z, r);
@@ -1143,8 +1125,8 @@ export class CrimsonGame {
 		this.tell("The palace grows quiet. You may walk the grounds again.");
 	}
 	persistRun() {
-		saveRun({
-			version: 4,
+		const save = {
+			version: 4 as const,
 			code: String(this.profile?.padded || this.profile?.code || "63821"),
 			runes: [...this.runes],
 			skills: [...(this.owned || [])],
@@ -1153,6 +1135,17 @@ export class CrimsonGame {
 			checkpoint: this.checkpoint || CHECKPOINTS[0],
 			pity: this.pity || {},
 			kills: this.kills || 0,
+		};
+		saveRun(save);
+		useGame.getState().setCloudSave({
+			code: save.code,
+			runes: save.runes,
+			skills: save.skills,
+			skillPts: save.skillPts,
+			characterId: save.characterId,
+			checkpoint: save.checkpoint,
+			pity: save.pity,
+			kills: save.kills,
 		});
 	}
 	touchCheckpoints() {
@@ -1360,6 +1353,19 @@ export class CrimsonGame {
 		let y = Math.max(this.py, this.stepFloor(this.px, this.pz, this.py, STEP));
 		let nx = this.px + this.vx * dt;
 		let nz = this.pz + this.vz * dt;
+		const cy = y + HEIGHT * 0.45;
+		const skip = (b) => !isWallBox(b);
+		const span = RADIUS + Math.abs(this.vx * dt) + Math.abs(this.vz * dt) + 0.6;
+		const tx = earliestSweep(this.px, cy, this.pz, nx, cy, this.pz, RADIUS, this.nearBoxes((this.px + nx) * 0.5, this.pz, span), skip);
+		if (tx < 1) {
+			nx = this.px + (nx - this.px) * tx;
+			this.vx = 0;
+		}
+		const tz = earliestSweep(nx, cy, this.pz, nx, cy, nz, RADIUS, this.nearBoxes(nx, (this.pz + nz) * 0.5, span), skip);
+		if (tz < 1) {
+			nz = this.pz + (nz - this.pz) * tz;
+			this.vz = 0;
+		}
 		const stepOrBlock = (x, z, axis) => {
 			const at = Math.max(y, this.stepFloor(x, z, y, STEP));
 			if (!this.solidAt(x, at, z)) return { x, z, y: at };
@@ -1399,6 +1405,13 @@ export class CrimsonGame {
 			this.vy = 0;
 			this.grounded = true;
 		}
+		const pushed = depenetrateCircle(nx, nz, RADIUS, this.nearBoxes(nx, nz, RADIUS + 0.55), (b) => {
+			if (!isWallBox(b)) return true;
+			if (ny + HEIGHT <= b.minY || ny >= b.maxY) return true;
+			return false;
+		});
+		nx = pushed.x;
+		nz = pushed.z;
 		this.px = nx;
 		this.py = ny;
 		this.pz = nz;
@@ -2204,8 +2217,19 @@ export class CrimsonGame {
 			poseHunter(this.hunter, this.bob, this.grounded, Math.hypot(this.vx, this.vz), this.pitch, w?.view ?? 0, this.time, 0);
 		}
 		tickCrystal(this.time, this.scene.fog);
+		tickHolo(this.time);
 		this.shapes?.updateAllGraphics?.(dt);
 		this.world?.flashLightning?.(this.time);
+		const wp = getWaypoint();
+		if (wp) {
+			if (!this.wpBeam) {
+				this.wpBeam = createHoloBeam(0x7df9ff);
+				this.scene.add(this.wpBeam);
+			}
+			this.wpBeam.visible = true;
+			this.wpBeam.position.set(wp.x, 0, wp.z);
+			this.wpBeam.rotation.y = this.time * 0.65;
+		} else if (this.wpBeam) this.wpBeam.visible = false;
 		if (fps) this.camera.position.set(0, 0, 0);
 		else if (cam === "tps") this.camera.position.set(0.55, 0.22, 2.6);
 		else this.camera.position.set(0.15, 0.55, 5.4);
@@ -2443,6 +2467,9 @@ export class CrimsonGame {
 				checkpoint: this.checkpoint?.id,
 				flipT: this.flipT,
 				navBlocked: this.nav?.blockedAt(this.px, this.pz),
+				shapeCount: this.shapes ? Object.keys(this.shapes.getAllShapeNumbers?.() || {}).length : 0,
+				colliders: this.hash?.all?.length || 0,
+				waypoint: getWaypoint()?.id || null,
 			}),
 		};
 		this._probe = probe;

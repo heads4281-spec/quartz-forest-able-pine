@@ -1,6 +1,6 @@
-import { A as emptyActions, C as DEADZONE, D as STICK_SPRINT, E as PAD, S as ARM_FROM_DPAD, T as KEY$1, _ as padCode, a as saveRun, b as NAME_COLOR, c as useGame, d as nameById, f as CHARACTERS, g as mulberry32, h as buildProfile, i as nearestCheckpoint, j as radialDeadzone, k as anyCode, l as GATE_MOMENT, m as WEAPONS, n as CHECKPOINTS, o as modsFrom, p as VIEW, r as loadRun, s as skillById, u as NAMES, v as streamSeed, w as INTERACT_GLYPH, x as colourShift, y as C } from "./routes-BLhG3tWY.mjs";
-import { A as Points, B as TextureLoader, C as MeshBasicMaterial, D as PerspectiveCamera, E as OctahedronGeometry, F as SRGBColorSpace, H as TorusGeometry, I as Scene, L as Shape, M as Quaternion, N as Raycaster, O as PlaneGeometry, P as RepeatWrapping, R as ShapeGeometry, S as Mesh, T as Object3D, U as Vector2, V as Timer, W as Vector3, _ as HemisphereLight, a as CanvasTexture, b as LinearMipmapLinearFilter, c as ClampToEdgeWrapping, d as CylinderGeometry, f as DirectionalLight, g as Group, h as Fog, i as BufferGeometry, j as PointsMaterial, k as PointLight, l as Color, m as ExtrudeGeometry, n as BoxGeometry, o as CapsuleGeometry, p as DynamicDrawUsage, r as BufferAttribute, s as CircleGeometry, t as WebGLRenderer, u as ConeGeometry, v as InstancedMesh, w as MeshStandardMaterial, x as MathUtils, y as LinearFilter, z as SphereGeometry } from "../_libs/three.mjs";
-//#region node_modules/.nitro/vite/services/ssr/assets/engine-M9esvaXU.js
+import { A as PointLight, B as ShapeGeometry, C as Mesh, D as OctahedronGeometry, E as Object3D, F as RepeatWrapping, G as Vector2, H as TextureLoader, I as RingGeometry, K as Vector3, L as SRGBColorSpace, M as PointsMaterial, N as Quaternion, O as PerspectiveCamera, P as Raycaster, R as Scene, S as MathUtils, T as MeshStandardMaterial, U as Timer, V as SphereGeometry, W as TorusGeometry, _ as Group, a as CanvasTexture, b as LinearFilter, c as ClampToEdgeWrapping, d as CylinderGeometry, f as DirectionalLight, g as Fog, h as Float32BufferAttribute, i as BufferGeometry, j as Points, k as PlaneGeometry, l as Color, m as ExtrudeGeometry, n as BoxGeometry, o as CapsuleGeometry, p as DynamicDrawUsage, r as BufferAttribute, s as CircleGeometry, t as WebGLRenderer, u as ConeGeometry, v as HemisphereLight, w as MeshBasicMaterial, x as LinearMipmapLinearFilter, y as InstancedMesh, z as Shape } from "../_libs/three.mjs";
+import { A as colourShift, B as radialDeadzone, C as polygonXY, D as streamSeed, E as padCode, F as PAD, I as STICK_SPRINT, M as DEADZONE, N as INTERACT_GLYPH, O as C, P as KEY$1, R as anyCode, S as getPolygonMath, T as mulberry32, _ as createHoloBeam, a as nearestCheckpoint, b as MapRatioEngine, c as skillById, d as NAMES, f as nameById, g as createHoloAdd, h as WEAPONS, i as loadRun, j as ARM_FROM_DPAD, k as NAME_COLOR, l as useGame, m as VIEW, n as getWaypoint, o as saveRun, p as CHARACTERS, r as CHECKPOINTS, s as modsFrom, u as GATE_MOMENT, v as createHoloMaterial, w as buildProfile, x as PictureSizeMapper, y as tickHolo, z as emptyActions } from "./routes-tjRiSikm.mjs";
+//#region node_modules/.nitro/vite/services/ssr/assets/engine-Dh4DU4tK.js
 /**
 * DualSense extras: adaptive-trigger resistance + sixaxis gyro fine-aim.
 * HID is optional (Chrome + user pair). trigger-rumble is the no-permission fallback
@@ -1414,6 +1414,390 @@ var GameAudio = class {
 		setTimeout(() => this.clearAt(), 80);
 	}
 };
+var SpatialHash = class {
+	cell;
+	map = /* @__PURE__ */ new Map();
+	all = [];
+	constructor(cell = 8) {
+		this.cell = cell;
+	}
+	clear() {
+		this.map.clear();
+		this.all = [];
+	}
+	insert(b) {
+		this.all.push(b);
+		const c = this.cell;
+		const x0 = Math.floor(b.minX / c);
+		const x1 = Math.floor(b.maxX / c);
+		const z0 = Math.floor(b.minZ / c);
+		const z1 = Math.floor(b.maxZ / c);
+		for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+			const k = `${x},${z}`;
+			let arr = this.map.get(k);
+			if (!arr) {
+				arr = [];
+				this.map.set(k, arr);
+			}
+			arr.push(b);
+		}
+	}
+	rebuild(list) {
+		this.map.clear();
+		this.all = [];
+		for (const b of list) this.insert(b);
+	}
+	query(x, z, r) {
+		const c = this.cell;
+		const x0 = Math.floor((x - r) / c);
+		const x1 = Math.floor((x + r) / c);
+		const z0 = Math.floor((z - r) / c);
+		const z1 = Math.floor((z + r) / c);
+		const seen = /* @__PURE__ */ new Set();
+		const out = [];
+		for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
+			const arr = this.map.get(`${ix},${iz}`);
+			if (!arr) continue;
+			for (const b of arr) {
+				if (seen.has(b)) continue;
+				seen.add(b);
+				out.push(b);
+			}
+		}
+		return out;
+	}
+	querySegment(x0, z0, x1, z1, r) {
+		const mx = (x0 + x1) * .5;
+		const mz = (z0 + z1) * .5;
+		const span = Math.max(Math.abs(x1 - x0), Math.abs(z1 - z0)) * .5 + r;
+		return this.query(mx, mz, span);
+	}
+};
+function circleHitsAABB(x, z, r, b) {
+	const cx = Math.max(b.minX, Math.min(x, b.maxX));
+	const cz = Math.max(b.minZ, Math.min(z, b.maxZ));
+	const dx = x - cx;
+	const dz = z - cz;
+	return dx * dx + dz * dz < r * r;
+}
+/** First hit t in [0,1] of a moving sphere vs an AABB, or null. */
+function sweepSphereAABB(x0, y0, z0, x1, y1, z1, r, b) {
+	const minX = b.minX - r;
+	const maxX = b.maxX + r;
+	const minY = b.minY - r;
+	const maxY = b.maxY + r;
+	const minZ = b.minZ - r;
+	const maxZ = b.maxZ + r;
+	const dx = x1 - x0;
+	const dy = y1 - y0;
+	const dz = z1 - z0;
+	let tmin = 0;
+	let tmax = 1;
+	const slabs = [
+		[
+			minX,
+			maxX,
+			x0,
+			dx
+		],
+		[
+			minY,
+			maxY,
+			y0,
+			dy
+		],
+		[
+			minZ,
+			maxZ,
+			z0,
+			dz
+		]
+	];
+	for (const [mn, mx, p, d] of slabs) {
+		if (Math.abs(d) < 1e-8) {
+			if (p < mn || p > mx) return null;
+			continue;
+		}
+		let t1 = (mn - p) / d;
+		let t2 = (mx - p) / d;
+		if (t1 > t2) {
+			const tmp = t1;
+			t1 = t2;
+			t2 = tmp;
+		}
+		tmin = Math.max(tmin, t1);
+		tmax = Math.min(tmax, t2);
+		if (tmin > tmax) return null;
+	}
+	return tmin;
+}
+function earliestSweep(x0, y0, z0, x1, y1, z1, r, boxes, skip) {
+	let tBest = 1;
+	for (const b of boxes) {
+		if (skip?.(b)) continue;
+		const t = sweepSphereAABB(x0, y0, z0, x1, y1, z1, r, b);
+		if (t == null) continue;
+		if (t < .002) continue;
+		if (t < tBest) tBest = Math.max(0, t - .002);
+	}
+	return tBest;
+}
+/** Push a circle out of overlapping AABBs along the axis of least penetration. */
+function depenetrateCircle(x, z, r, boxes, skip) {
+	let px = x;
+	let pz = z;
+	for (const b of boxes) {
+		if (skip?.(b)) continue;
+		if (!circleHitsAABB(px, pz, r, b)) continue;
+		const cx = Math.max(b.minX, Math.min(px, b.maxX));
+		const cz = Math.max(b.minZ, Math.min(pz, b.maxZ));
+		let dx = px - cx;
+		let dz = pz - cz;
+		const d = Math.hypot(dx, dz);
+		if (d < 1e-6) {
+			const left = px - (b.minX - r);
+			const right = b.maxX + r - px;
+			const near = b.minZ - r - pz;
+			const far = b.maxZ + r - pz;
+			const m = Math.min(left, right, Math.abs(near), far);
+			if (m === left) px = b.minX - r;
+			else if (m === right) px = b.maxX + r;
+			else if (m === Math.abs(near)) pz = b.minZ - r;
+			else pz = b.maxZ + r;
+			continue;
+		}
+		const push = r - d + .002;
+		px += dx / d * push;
+		pz += dz / d * push;
+	}
+	return {
+		x: px,
+		z: pz
+	};
+}
+function isWallBox(b) {
+	if (b.id === "ground") return false;
+	return b.maxY - b.minY > .72;
+}
+/**
+* CRIMSON SOVEREIGN — Shape Graphics Engine v7
+* Polygon-table solids, holographic materials, UV mapping, collision AABBs.
+* Auto-update pulses emissive — never scales collider meshes (human-error fix).
+*/
+function generatePolygonVertices(sides, radius = 1, rotationRad = 0) {
+	return polygonXY(sides, radius, rotationRad).map((v) => new Vector2(v.x, v.y));
+}
+function applyUVsToShapeGeometry(geometry, radius) {
+	const pos = geometry.getAttribute("position");
+	const uvs = new Float32Array(pos.count * 2);
+	const span = Math.max(1e-4, radius * 2);
+	for (let i = 0; i < pos.count; i++) {
+		uvs[i * 2] = (pos.getX(i) + radius) / span;
+		uvs[i * 2 + 1] = (pos.getY(i) + radius) / span;
+	}
+	geometry.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+}
+function extrudedGeo(sides, radius, height, bevel = true) {
+	const shape = new Shape(generatePolygonVertices(sides, radius));
+	const geo = new ExtrudeGeometry(shape, {
+		depth: height,
+		bevelEnabled: bevel,
+		bevelThickness: Math.min(.07, height * .045),
+		bevelSize: Math.min(.05, radius * .06),
+		bevelSegments: 1,
+		curveSegments: Math.max(sides, 5)
+	});
+	geo.rotateX(-Math.PI / 2);
+	geo.computeVertexNormals();
+	applyUVsToShapeGeometry(geo, radius);
+	return geo;
+}
+function flatGeo(sides, radius) {
+	const shape = new Shape(generatePolygonVertices(sides, radius));
+	const geo = new ShapeGeometry(shape);
+	applyUVsToShapeGeometry(geo, radius);
+	geo.rotateX(-Math.PI / 2);
+	geo.computeVertexNormals();
+	return geo;
+}
+var ShapeGraphicsEngine = class {
+	scene;
+	mapRatio;
+	mapper;
+	shapes = /* @__PURE__ */ new Map();
+	autoUpdate = true;
+	shapeNumbers = {};
+	boxes = [];
+	constructor(scene, mapRatio = 1) {
+		this.scene = scene;
+		this.mapRatio = new MapRatioEngine(mapRatio);
+		this.mapper = new PictureSizeMapper(mapRatio);
+	}
+	colliders() {
+		return this.boxes;
+	}
+	registerCollider(id, mesh, radius, height, collide) {
+		if (!collide) return;
+		const p = mesh.position;
+		this.boxes = this.boxes.filter((b) => b.id !== id);
+		this.boxes.push({
+			id,
+			minX: p.x - radius,
+			maxX: p.x + radius,
+			minY: p.y,
+			maxY: p.y + height,
+			minZ: p.z - radius,
+			maxZ: p.z + radius
+		});
+	}
+	createSolidPolygon(id, sides, radius, color = 16720452, y = 0, texture) {
+		return this.spawn(id, "disc", sides, radius, .04, color, y, false, texture);
+	}
+	createExtrudedPolygon(id, sides, radius, height, color = 13373747) {
+		return this.spawn(id, "extrude", sides, radius, height, color, 0, true);
+	}
+	createHoloPolygon(id, sides, radius, height, color = 16720452, collide = true) {
+		return this.spawn(id, "holo", sides, radius, height, color, 0, collide);
+	}
+	createTexturedShape(id, sides, pictureWidth, pictureHeight, texture, percent = 100, offset = 0, y = 0) {
+		const radius = this.mapper.pictureToWorldRadius(pictureWidth, pictureHeight, percent, offset);
+		texture.wrapS = ClampToEdgeWrapping;
+		texture.wrapT = ClampToEdgeWrapping;
+		texture.minFilter = LinearMipmapLinearFilter;
+		texture.magFilter = LinearFilter;
+		texture.generateMipmaps = true;
+		texture.colorSpace = SRGBColorSpace;
+		return this.spawn(id, "disc", sides, radius, .04, 16777215, y, false, texture);
+	}
+	spawn(id, kind, sides, radius, height, color, y, collide, texture) {
+		this.remove(id);
+		const math = getPolygonMath(sides);
+		const geometry = kind === "disc" || kind === "solid" ? flatGeo(sides, radius) : extrudedGeo(sides, radius, height);
+		const material = texture ? new MeshStandardMaterial({
+			map: texture,
+			side: 2,
+			roughness: .4,
+			metalness: .2
+		}) : kind === "holo" || kind === "disc" ? createHoloMaterial(color, {
+			opacity: kind === "disc" ? .88 : .94,
+			emissive: kind === "disc" ? .55 : .8
+		}) : createHoloMaterial(color);
+		const mesh = new Mesh(geometry, material);
+		mesh.position.y = y;
+		mesh.castShadow = false;
+		mesh.receiveShadow = false;
+		mesh.userData = {
+			id,
+			sides,
+			math,
+			radius,
+			height,
+			kind,
+			collide
+		};
+		this.shapes.set(id, mesh);
+		this.shapeNumbers[id] = sides;
+		this.scene.add(mesh);
+		this.registerCollider(id, mesh, radius, Math.max(height, .08), collide);
+		return mesh;
+	}
+	/** Call after moving a mesh so AABBs stay true. */
+	syncCollider(id) {
+		const mesh = this.shapes.get(id);
+		if (!mesh) return;
+		const { radius, height, collide } = mesh.userData;
+		this.registerCollider(id, mesh, radius, height, collide);
+	}
+	updateAllGraphics(dt) {
+		if (!this.autoUpdate) return;
+		const t = performance.now() * .001;
+		for (const [id, mesh] of this.shapes) {
+			const num = this.shapeNumbers[id] ?? 4;
+			const math = getPolygonMath(num);
+			const kind = mesh.userData.kind;
+			if (kind === "disc" || kind === "solid") mesh.rotation.y += math.interiorAngleDeg / 14e3 * dt;
+			const mat = mesh.material;
+			if (mat && "emissiveIntensity" in mat) mat.emissiveIntensity = .55 + Math.sin(t * 2.1 + num) * .18 + math.triangles / 40;
+		}
+	}
+	setShapeNumber(id, newSides) {
+		const mesh = this.shapes.get(id);
+		if (!mesh) {
+			this.shapeNumbers[id] = Math.max(3, Math.floor(newSides));
+			return;
+		}
+		const data = mesh.userData;
+		const color = mesh.material.color?.getHex?.() ?? 16720452;
+		const { x, y, z } = mesh.position;
+		this.spawn(id, data.kind, newSides, data.radius, data.height, color, y, data.collide).position.set(x, y, z);
+		this.syncCollider(id);
+	}
+	placeOnMap(id, mapX, mapZ, percent = 100, offsetX = 0, offsetZ = 0) {
+		const mesh = this.shapes.get(id);
+		if (!mesh) return;
+		mesh.position.x = this.mapRatio.transform(mapX, percent, offsetX);
+		mesh.position.z = this.mapRatio.transform(mapZ, percent, offsetZ);
+		this.syncCollider(id);
+	}
+	drawSolidShapeOnCanvas(ctx, sides, cx, cy, radius, color, rotation = 0) {
+		const verts = generatePolygonVertices(sides, radius, rotation);
+		ctx.beginPath();
+		ctx.moveTo(cx + verts[0].x, cy + verts[0].y);
+		for (let i = 1; i < verts.length; i++) ctx.lineTo(cx + verts[i].x, cy + verts[i].y);
+		ctx.closePath();
+		ctx.fillStyle = color;
+		ctx.fill();
+		ctx.strokeStyle = "rgba(125,249,255,0.4)";
+		ctx.lineWidth = 1.5;
+		ctx.stroke();
+	}
+	setAutoUpdate(enabled) {
+		this.autoUpdate = enabled;
+	}
+	getShape(id) {
+		return this.shapes.get(id);
+	}
+	getAllShapeNumbers() {
+		return { ...this.shapeNumbers };
+	}
+	remove(id) {
+		const mesh = this.shapes.get(id);
+		if (!mesh) return;
+		this.scene.remove(mesh);
+		mesh.geometry.dispose();
+		const mat = mesh.material;
+		if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+		else mat.dispose();
+		this.shapes.delete(id);
+		this.boxes = this.boxes.filter((b) => b.id !== id);
+	}
+	dispose() {
+		for (const id of [...this.shapes.keys()]) this.remove(id);
+	}
+	/** Palace ornaments: heptagon nave, rune discs, throne knot, crystal beacons. */
+	dressPalace(ember, checkpoints) {
+		for (let i = 0; i < 8; i++) {
+			const a = i / 8 * Math.PI * 2;
+			this.createHoloPolygon(`nave-${i}`, 7, 1.15, 2.4, ember, true).position.set(Math.sin(a) * 18, 0, -12 + Math.cos(a) * 18);
+			this.syncCollider(`nave-${i}`);
+		}
+		for (let i = 0; i < 5; i++) this.createSolidPolygon(`rune-disc-${i}`, 5 + i % 3, 1.6 + i * .15, ember, .04).position.set((i - 2) * 11, .04, 42);
+		this.createHoloPolygon("throne-knot", 8, 2.8, 1.1, 11145506, true).position.set(0, 0, -10);
+		this.syncCollider("throne-knot");
+		for (const cp of checkpoints) {
+			const ox = cp.id === "threshold" ? 1.8 : 0;
+			this.createHoloPolygon(`crystal-${cp.id}`, 6, .42, 1.8, ember, true).position.set(cp.x + ox, 0, cp.z);
+			this.syncCollider(`crystal-${cp.id}`);
+			const lamp = new PointLight(ember, 1.4, 9, 1.6);
+			lamp.position.set(cp.x + ox, 1.8, cp.z);
+			this.scene.add(lamp);
+			const halo = new Mesh(new RingGeometry(.55, .72, 24), createHoloAdd(ember, .55));
+			halo.rotation.x = -Math.PI / 2;
+			halo.position.set(cp.x + ox, .06, cp.z);
+			this.scene.add(halo);
+		}
+	}
+};
 function aabb(x, y, z, w, h, d, id) {
 	return {
 		minX: x - w / 2,
@@ -1424,13 +1808,6 @@ function aabb(x, y, z, w, h, d, id) {
 		maxZ: z + d / 2,
 		id
 	};
-}
-function circleHitsAABB(x, z, r, b) {
-	const cx = Math.max(b.minX, Math.min(x, b.maxX));
-	const cz = Math.max(b.minZ, Math.min(z, b.maxZ));
-	const dx = x - cx;
-	const dz = z - cz;
-	return dx * dx + dz * dz < r * r;
 }
 var World = class {
 	mats;
@@ -1458,6 +1835,8 @@ var World = class {
 	moon = null;
 	bolts = [];
 	boltT = 0;
+	holoGroup = null;
+	holoScan = null;
 	tide = 1;
 	emberOn = false;
 	skySpin = 1;
@@ -1481,6 +1860,10 @@ var World = class {
 		this.rynaraArchive();
 		this.sanguaraCanals();
 		this.nyxaraRise();
+		this.kaelithForge();
+		this.vesperaHollow();
+		this.ankhSpire();
+		this.holoTable();
 		this.pickupsAndSpawns();
 		this.skyVeins();
 		this.milkyWay();
@@ -2024,6 +2407,195 @@ var World = class {
 		this.billboard("portraitNyxara", -48, 11.2, -50, 3, 5.2, 0);
 		this.billboard("portraitNyxStand", -62, 10.4, -36, 3.2, 5.4, Math.PI / 3);
 	}
+	kaelithForge() {
+		const E = this.mats.ember;
+		for (const [x, z, h] of [
+			[
+				78,
+				68,
+				9
+			],
+			[
+				88,
+				62,
+				7
+			],
+			[
+				70,
+				76,
+				8
+			],
+			[
+				86,
+				78,
+				6
+			],
+			[
+				68,
+				60,
+				7
+			]
+		]) {
+			this.cyl(E, x, 0, z, .4, 1, h, 6);
+			const flame = new PointLight(C.ember, 2, 14, 2);
+			flame.position.set(x, h * .65, z);
+			this.group.add(flame);
+		}
+		this.box(this.mats.column, 78, 0, 68, 5.4, 1.1, 4.2);
+		this.box(this.mats.wall, 78, 1.1, 68, 3.2, .7, 1.6);
+		this.runeCircle(78, 68, 5.5);
+		this.energyRiver(40, 68, 70, 68, 1.3);
+		this.energyRiver(78, 40, 78, 62, 1.1);
+		const lamp = new PointLight(C.ember, 5.2, 24, 2);
+		lamp.position.set(78, 5, 68);
+		this.group.add(lamp);
+	}
+	vesperaHollow() {
+		for (let i = 0; i < 7; i++) {
+			const a = i / 7 * Math.PI * 2;
+			const r = 8 + i % 2 * 3;
+			const x = -78 + Math.cos(a) * r;
+			const z = 68 + Math.sin(a) * r;
+			this.box(this.mats.body, x, 0, z, 1.6, 4.4 + i % 3, 1.6);
+		}
+		this.runeCircle(-78, 68, 6);
+		const well = new Mesh(new CircleGeometry(5.2, 20), new MeshBasicMaterial({
+			color: 2228275,
+			transparent: true,
+			opacity: .55,
+			blending: 2,
+			depthWrite: false,
+			side: 2
+		}));
+		well.rotation.x = -Math.PI / 2;
+		well.position.set(-78, .12, 68);
+		this.group.add(well);
+		this.energyRiver(-40, 68, -70, 68, 1.2);
+		this.energyRiver(-78, 40, -78, 60, 1);
+		const l = new PointLight(6693546, 3.4, 20, 2);
+		l.position.set(-78, 4.2, 68);
+		this.group.add(l);
+	}
+	ankhSpire() {
+		for (const [x, y, z, s] of [
+			[
+				72,
+				.4,
+				-64,
+				8
+			],
+			[
+				78,
+				2.2,
+				-70,
+				7
+			],
+			[
+				84,
+				4.4,
+				-76,
+				6
+			],
+			[
+				78,
+				6.8,
+				-82,
+				7
+			]
+		]) this.box(this.mats.wall, x, y, z, s, .45, s);
+		this.cyl(this.mats.ember, 78, 7.2, -82, .35, .7, 8, 6);
+		const loop = new Mesh(new TorusGeometry(1.8, .18, 8, 20), this.mats.energy);
+		loop.position.set(78, 16.4, -82);
+		this.group.add(loop);
+		this.box(this.mats.energy, 78, 12.4, -82, .35, 3.6, .35, false);
+		this.box(this.mats.energy, 78, 13.6, -82, 2.6, .22, .22, false);
+		this.runeCircle(78, -72, 5);
+		this.energyRiver(50, -72, 70, -72, 1.2);
+		const l = new PointLight(C.ankh, 4.2, 22, 2);
+		l.position.set(78, 14, -82);
+		this.group.add(l);
+	}
+	holoTable() {
+		const g = new Group();
+		g.position.set(10, 0, 58);
+		const base = new Mesh(new CylinderGeometry(2.4, 2.8, .7, 12), this.mats.column);
+		base.position.y = .35;
+		g.add(base);
+		const disc = new Mesh(new CircleGeometry(2.1, 32), createHoloAdd(16716100, .38));
+		disc.rotation.x = -Math.PI / 2;
+		disc.position.y = 1.15;
+		g.add(disc);
+		this.holoScan = disc;
+		const ring = new Mesh(new TorusGeometry(2.05, .05, 8, 32), this.mats.energy);
+		ring.rotation.x = Math.PI / 2;
+		ring.position.y = 1.16;
+		g.add(ring);
+		const mini = [
+			[
+				0,
+				0,
+				.55,
+				7
+			],
+			[
+				0,
+				-.9,
+				.35,
+				5
+			],
+			[
+				-.85,
+				0,
+				.3,
+				6
+			],
+			[
+				.85,
+				0,
+				.3,
+				6
+			],
+			[
+				.85,
+				.75,
+				.28,
+				8
+			],
+			[
+				-.85,
+				.75,
+				.28,
+				5
+			],
+			[
+				.85,
+				-.8,
+				.4,
+				6
+			]
+		];
+		const holoMat = createHoloMaterial(16729190, {
+			opacity: .82,
+			emissive: .9
+		});
+		for (const [x, z, h, sides] of mini) {
+			const shape = new Shape(generatePolygonVertices(sides, .11));
+			const geo = new ExtrudeGeometry(shape, {
+				depth: h,
+				bevelEnabled: false
+			});
+			geo.rotateX(-Math.PI / 2);
+			const m = new Mesh(geo, holoMat);
+			m.position.set(x, 1.16, z);
+			g.add(m);
+		}
+		const lamp = new PointLight(C.arterial, 2.4, 12, 2);
+		lamp.position.set(0, 1.8, 0);
+		g.add(lamp);
+		this.group.add(g);
+		this.holoGroup = g;
+		this.colliders.push(aabb(10, 0, 58, 4.4, .8, 4.4, "holo"));
+	}
 	billboard(key, x, y, z, w, h, rotY = Math.PI) {
 		const mat = this.mats[key];
 		if (!mat) return;
@@ -2146,6 +2718,36 @@ var World = class {
 				-70,
 				.5,
 				8
+			],
+			[
+				78,
+				1.6,
+				68
+			],
+			[
+				88,
+				.5,
+				62
+			],
+			[
+				-78,
+				.5,
+				68
+			],
+			[
+				-70,
+				.5,
+				74
+			],
+			[
+				78,
+				7.4,
+				-82
+			],
+			[
+				72,
+				1,
+				-64
 			]
 		]) this.addCrate("ammo", x, y, z);
 		for (const [x, y, z] of [
@@ -2188,6 +2790,21 @@ var World = class {
 				-78,
 				.5,
 				4
+			],
+			[
+				78,
+				1.2,
+				74
+			],
+			[
+				-78,
+				.5,
+				62
+			],
+			[
+				84,
+				4.9,
+				-76
 			]
 		]) this.addCrate("health", x, y, z);
 		const ring = (cx, cz, r, n, kind) => {
@@ -2208,6 +2825,9 @@ var World = class {
 		ring(-52, -48, 8, 3, "shade");
 		ring(0, -6, 8, 3, "construct");
 		ring(0, 48, 10, 2, "shade");
+		ring(78, 68, 8, 3, "construct");
+		ring(-78, 68, 8, 3, "shade");
+		ring(78, -74, 7, 2, "sentinel");
 		this.spawns.push({
 			x: 18,
 			z: 68,
@@ -2496,6 +3116,18 @@ var World = class {
 			id: "eryndra",
 			name: "The Eternal Throne"
 		};
+		if (x > 52 && z < -55) return {
+			id: "ankh-spire",
+			name: "Ankh Spire"
+		};
+		if (x > 52 && z > 48) return {
+			id: "kaelith",
+			name: "Kaelith Forge"
+		};
+		if (x < -52 && z > 48) return {
+			id: "vespera",
+			name: "Vespera Hollow"
+		};
 		if (z < -60) return {
 			id: "vaelith",
 			name: "Court of the First Flame"
@@ -2544,6 +3176,11 @@ var World = class {
 			mat.opacity = .4 + Math.sin(t * 1.3) * .18;
 		}
 		if (this.galaxyPts) this.galaxyPts.rotation.y = t * .008 * this.skySpin;
+		if (this.holoGroup) this.holoGroup.rotation.y = t * .28;
+		if (this.holoScan) {
+			const mat = this.holoScan.material;
+			mat.opacity = .22 + Math.sin(t * 4.2) * .1;
+		}
 		const dt = 1 / 60;
 		for (const s of this.swarms) {
 			const pos = s.pts.geometry.getAttribute("position");
@@ -2575,110 +3212,6 @@ var World = class {
 		});
 	}
 };
-var SpatialHash = class {
-	cell;
-	map = /* @__PURE__ */ new Map();
-	all = [];
-	constructor(cell = 8) {
-		this.cell = cell;
-	}
-	rebuild(list) {
-		this.all = list;
-		this.map.clear();
-		const c = this.cell;
-		for (const b of list) {
-			const x0 = Math.floor(b.minX / c);
-			const x1 = Math.floor(b.maxX / c);
-			const z0 = Math.floor(b.minZ / c);
-			const z1 = Math.floor(b.maxZ / c);
-			for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
-				const k = `${x},${z}`;
-				let arr = this.map.get(k);
-				if (!arr) {
-					arr = [];
-					this.map.set(k, arr);
-				}
-				arr.push(b);
-			}
-		}
-	}
-	query(x, z, r) {
-		const c = this.cell;
-		const x0 = Math.floor((x - r) / c);
-		const x1 = Math.floor((x + r) / c);
-		const z0 = Math.floor((z - r) / c);
-		const z1 = Math.floor((z + r) / c);
-		const seen = /* @__PURE__ */ new Set();
-		const out = [];
-		for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
-			const arr = this.map.get(`${ix},${iz}`);
-			if (!arr) continue;
-			for (const b of arr) {
-				if (seen.has(b)) continue;
-				seen.add(b);
-				out.push(b);
-			}
-		}
-		return out;
-	}
-	querySegment(x0, z0, x1, z1, r) {
-		const mx = (x0 + x1) * .5;
-		const mz = (z0 + z1) * .5;
-		const span = Math.max(Math.abs(x1 - x0), Math.abs(z1 - z0)) * .5 + r;
-		return this.query(mx, mz, span);
-	}
-};
-/** First hit t in [0,1] of a moving sphere vs an AABB, or null. */
-function sweepSphereAABB(x0, y0, z0, x1, y1, z1, r, b) {
-	const minX = b.minX - r;
-	const maxX = b.maxX + r;
-	const minY = b.minY - r;
-	const maxY = b.maxY + r;
-	const minZ = b.minZ - r;
-	const maxZ = b.maxZ + r;
-	const dx = x1 - x0;
-	const dy = y1 - y0;
-	const dz = z1 - z0;
-	let tmin = 0;
-	let tmax = 1;
-	const slabs = [
-		[
-			minX,
-			maxX,
-			x0,
-			dx
-		],
-		[
-			minY,
-			maxY,
-			y0,
-			dy
-		],
-		[
-			minZ,
-			maxZ,
-			z0,
-			dz
-		]
-	];
-	for (const [mn, mx, p, d] of slabs) {
-		if (Math.abs(d) < 1e-8) {
-			if (p < mn || p > mx) return null;
-			continue;
-		}
-		let t1 = (mn - p) / d;
-		let t2 = (mx - p) / d;
-		if (t1 > t2) {
-			const tmp = t1;
-			t1 = t2;
-			t2 = tmp;
-		}
-		tmin = Math.max(tmin, t1);
-		tmax = Math.min(tmax, t2);
-		if (tmin > tmax) return null;
-	}
-	return tmin;
-}
 var clock = { value: 0 };
 var octaves = { value: 4 };
 var KIND_DEFAULTS = {
@@ -5305,191 +5838,6 @@ var RecoilSim = class {
 function clamp(n, a, b) {
 	return n < a ? a : n > b ? b : n;
 }
-/**
-* CRIMSON SOVEREIGN — Superior Shape Graphics Engine
-* Math shapes (polygon table) + Map ratios + % / + / - operators
-* Auto-updating solid graphics driven by shape numbers
-* High-quality vector + textured rendering (Three.js + Canvas)
-* Cycle 63821 — Full Super Maps Graphics Engineering
-*/
-/** Exact math from the polygon table you shared */
-function getPolygonMath(sides) {
-	if (sides < 3) throw new Error("Polygon needs ≥ 3 sides");
-	const triangles = sides - 2;
-	const angleSumDeg = triangles * 180;
-	return {
-		sides,
-		triangles,
-		angleSumDeg,
-		interiorAngleDeg: angleSumDeg / sides
-	};
-}
-/** Generate regular polygon vertices (unit size, centered at origin) */
-function generatePolygonVertices(sides, radius = 1, rotationRad = 0) {
-	const verts = [];
-	const step = Math.PI * 2 / sides;
-	for (let i = 0; i < sides; i++) {
-		const a = i * step + rotationRad - Math.PI / 2;
-		verts.push(new Vector2(Math.cos(a) * radius, Math.sin(a) * radius));
-	}
-	return verts;
-}
-var MapRatioEngine = class {
-	/** Representative fraction, e.g. 1 : 25000 → scaleFactor = 25000 */
-	scaleFactor;
-	constructor(mapRatio = 1 / 25e3) {
-		this.scaleFactor = mapRatio < 1 ? 1 / mapRatio : mapRatio;
-	}
-	/** World distance → map distance */
-	worldToMap(dist) {
-		return dist / this.scaleFactor;
-	}
-	/** Map distance → world distance */
-	mapToWorld(dist) {
-		return dist * this.scaleFactor;
-	}
-	/** Percentage scaling (use %) */
-	scaleByPercent(value, percent) {
-		return value * (percent / 100);
-	}
-	/** Offset with + / - */
-	offset(value, delta) {
-		return value + delta;
-	}
-	/** Full transform: scale % then offset */
-	transform(value, percent = 100, offset = 0) {
-		return this.offset(this.scaleByPercent(value, percent), offset);
-	}
-};
-var ShapeGraphicsEngine = class {
-	scene;
-	mapRatio;
-	shapes = /* @__PURE__ */ new Map();
-	autoUpdate = true;
-	shapeNumbers = {};
-	constructor(scene, mapRatio = 1 / 25e3) {
-		this.scene = scene;
-		this.mapRatio = new MapRatioEngine(mapRatio);
-	}
-	/** Create a solid regular polygon mesh (high quality) */
-	createSolidPolygon(id, sides, radius, color = 16720452, y = 0, texture) {
-		const math = getPolygonMath(sides);
-		const verts = generatePolygonVertices(sides, radius);
-		const shape = new Shape(verts);
-		const geometry = new ShapeGeometry(shape);
-		const material = texture ? new MeshStandardMaterial({
-			map: texture,
-			side: 2,
-			roughness: .4,
-			metalness: .2
-		}) : new MeshStandardMaterial({
-			color,
-			side: 2,
-			roughness: .35,
-			metalness: .15,
-			emissive: new Color(color).multiplyScalar(.15)
-		});
-		const mesh = new Mesh(geometry, material);
-		mesh.rotation.x = -Math.PI / 2;
-		mesh.position.y = y;
-		mesh.userData = {
-			id,
-			sides,
-			math,
-			radius
-		};
-		this.shapes.set(id, mesh);
-		this.scene.add(mesh);
-		this.shapeNumbers[id] = sides;
-		return mesh;
-	}
-	/** Create extruded solid shape (3D wall / pillar style) */
-	createExtrudedPolygon(id, sides, radius, height, color = 13373747) {
-		const verts = generatePolygonVertices(sides, radius);
-		const shape = new Shape(verts);
-		const geometry = new ExtrudeGeometry(shape, {
-			depth: height,
-			bevelEnabled: false
-		});
-		const material = new MeshStandardMaterial({
-			color,
-			roughness: .3,
-			metalness: .25
-		});
-		const mesh = new Mesh(geometry, material);
-		mesh.rotation.x = -Math.PI / 2;
-		mesh.position.y = height / 2;
-		mesh.userData = {
-			id,
-			sides,
-			radius,
-			height
-		};
-		this.shapes.set(id, mesh);
-		this.scene.add(mesh);
-		this.shapeNumbers[id] = sides;
-		return mesh;
-	}
-	/** Auto-update all graphics driven by shape numbers + % / + / - */
-	updateAllGraphics(dt) {
-		if (!this.autoUpdate) return;
-		for (const [id, mesh] of this.shapes) {
-			const num = this.shapeNumbers[id] ?? 4;
-			const math = getPolygonMath(num);
-			const scalePercent = 80 + num % 5 * 4;
-			const baseRadius = mesh.userData.radius ?? 1;
-			const newScale = this.mapRatio.scaleByPercent(baseRadius, scalePercent);
-			const pulse = Math.sin(performance.now() * .001 + num) * .04;
-			mesh.scale.setScalar(newScale + pulse);
-			mesh.rotation.z += math.interiorAngleDeg / 1e4 * dt;
-			const mat = mesh.material;
-			if (mat && !Array.isArray(mat) && "emissive" in mat) mat.emissiveIntensity = .1 + math.triangles / 20;
-		}
-	}
-	/** Change a shape number → automatic graphic rebuild / update */
-	setShapeNumber(id, newSides) {
-		this.shapeNumbers[id] = Math.max(3, Math.floor(newSides));
-		const mesh = this.shapes.get(id);
-		if (!mesh) return;
-		const radius = mesh.userData.radius ?? 1;
-		const color = mesh.material?.color?.getHex?.() ?? 16720452;
-		this.scene.remove(mesh);
-		this.shapes.delete(id);
-		this.createSolidPolygon(id, newSides, radius, color, mesh.position.y);
-	}
-	/** Map-ratio aware positioning */
-	placeOnMap(id, mapX, mapZ, percent = 100, offsetX = 0, offsetZ = 0) {
-		const mesh = this.shapes.get(id);
-		if (!mesh) return;
-		const worldX = this.mapRatio.transform(mapX, percent, offsetX);
-		const worldZ = this.mapRatio.transform(mapZ, percent, offsetZ);
-		mesh.position.x = worldX;
-		mesh.position.z = worldZ;
-	}
-	/** Canvas 2D high-quality solid shape (for minimap / HUD) */
-	drawSolidShapeOnCanvas(ctx, sides, cx, cy, radius, color, rotation = 0) {
-		const verts = generatePolygonVertices(sides, radius, rotation);
-		ctx.beginPath();
-		ctx.moveTo(cx + verts[0].x, cy + verts[0].y);
-		for (let i = 1; i < verts.length; i++) ctx.lineTo(cx + verts[i].x, cy + verts[i].y);
-		ctx.closePath();
-		ctx.fillStyle = color;
-		ctx.fill();
-		ctx.strokeStyle = "rgba(255,255,255,0.35)";
-		ctx.lineWidth = 1.5;
-		ctx.stroke();
-	}
-	/** Enable / disable live auto graphics update */
-	setAutoUpdate(enabled) {
-		this.autoUpdate = enabled;
-	}
-	getShape(id) {
-		return this.shapes.get(id);
-	}
-	getAllShapeNumbers() {
-		return { ...this.shapeNumbers };
-	}
-};
 var CELL = 4;
 var ORIGIN = -128;
 var SIZE = 64;
@@ -5752,10 +6100,11 @@ var CrimsonGame = class {
 	pity = {};
 	flipT = 0;
 	flipYaw = 0;
+	wpBeam = null;
 	flipPitch0 = 0;
 	saveAcc = 0;
 	jumpWasHeld = false;
-	engine = 6;
+	engine = 7;
 	yaw = 0;
 	pitch = 0;
 	px = 0;
@@ -6209,6 +6558,7 @@ var CrimsonGame = class {
 		this.spawnNpcs();
 		this.applyCloudSave();
 		this.dressPalace();
+		this.rebuildHash();
 		this.nav.rebuild(this.world.colliders);
 		const local = loadRun();
 		if (local?.checkpoint) this.checkpoint = local.checkpoint;
@@ -6219,35 +6569,13 @@ var CrimsonGame = class {
 	dressPalace() {
 		this.shapes = new ShapeGraphicsEngine(this.scene, 1);
 		const ember = this.profile?.ember ?? 16720452;
-		for (let i = 0; i < 8; i++) {
-			const a = i / 8 * Math.PI * 2;
-			const mesh = this.shapes.createExtrudedPolygon(`nave-${i}`, 7, 1.15, 2.4, ember);
-			mesh.position.set(Math.sin(a) * 18, 0, -12 + Math.cos(a) * 18);
-			mesh.userData.radius = 1;
-		}
-		for (let i = 0; i < 5; i++) {
-			const mesh = this.shapes.createSolidPolygon(`rune-disc-${i}`, 5 + i % 3, 1.6 + i * .15, ember, .04);
-			mesh.position.set((i - 2) * 11, .04, 42);
-			mesh.userData.radius = 1;
-		}
-		const throne = this.shapes.createExtrudedPolygon("throne-knot", 8, 2.8, 1.1, 11145506);
-		throne.position.set(0, 0, -10);
-		throne.userData.radius = 1;
-		for (const cp of CHECKPOINTS) {
-			const ox = cp.id === "threshold" ? 1.8 : 0;
-			const mesh = this.shapes.createExtrudedPolygon(`crystal-${cp.id}`, 6, .42, 1.8, ember);
-			mesh.position.set(cp.x + ox, 0, cp.z);
-			mesh.userData.radius = 1;
-			const lamp = new PointLight(ember, 1.4, 9, 1.6);
-			lamp.position.set(cp.x + ox, 1.8, cp.z);
-			this.scene.add(lamp);
-		}
+		this.shapes.dressPalace(ember, CHECKPOINTS);
 	}
 	rebuildHash() {
-		if (this.world) {
-			this.hash.rebuild(this.world.colliders);
-			this.nav.rebuild(this.world.colliders);
-		}
+		if (!this.world) return;
+		const extra = this.shapes?.colliders?.() ?? [];
+		this.hash.rebuild([...this.world.colliders, ...extra]);
+		this.nav.rebuild(this.hash.all);
 	}
 	nearBoxes(x, z, r) {
 		if (this.hash.all.length) return this.hash.query(x, z, r);
@@ -6891,7 +7219,7 @@ var CrimsonGame = class {
 		this.tell("The palace grows quiet. You may walk the grounds again.");
 	}
 	persistRun() {
-		saveRun({
+		const save = {
 			version: 4,
 			code: String(this.profile?.padded || this.profile?.code || "63821"),
 			runes: [...this.runes],
@@ -6901,6 +7229,17 @@ var CrimsonGame = class {
 			checkpoint: this.checkpoint || CHECKPOINTS[0],
 			pity: this.pity || {},
 			kills: this.kills || 0
+		};
+		saveRun(save);
+		useGame.getState().setCloudSave({
+			code: save.code,
+			runes: save.runes,
+			skills: save.skills,
+			skillPts: save.skillPts,
+			characterId: save.characterId,
+			checkpoint: save.checkpoint,
+			pity: save.pity,
+			kills: save.kills
 		});
 	}
 	touchCheckpoints() {
@@ -7104,6 +7443,19 @@ var CrimsonGame = class {
 		let y = Math.max(this.py, this.stepFloor(this.px, this.pz, this.py, STEP));
 		let nx = this.px + this.vx * dt;
 		let nz = this.pz + this.vz * dt;
+		const cy = y + HEIGHT * .45;
+		const skip = (b) => !isWallBox(b);
+		const span = RADIUS + Math.abs(this.vx * dt) + Math.abs(this.vz * dt) + .6;
+		const tx = earliestSweep(this.px, cy, this.pz, nx, cy, this.pz, RADIUS, this.nearBoxes((this.px + nx) * .5, this.pz, span), skip);
+		if (tx < 1) {
+			nx = this.px + (nx - this.px) * tx;
+			this.vx = 0;
+		}
+		const tz = earliestSweep(nx, cy, this.pz, nx, cy, nz, RADIUS, this.nearBoxes(nx, (this.pz + nz) * .5, span), skip);
+		if (tz < 1) {
+			nz = this.pz + (nz - this.pz) * tz;
+			this.vz = 0;
+		}
 		const stepOrBlock = (x, z, axis) => {
 			const at = Math.max(y, this.stepFloor(x, z, y, STEP));
 			if (!this.solidAt(x, at, z)) return {
@@ -7149,6 +7501,13 @@ var CrimsonGame = class {
 			this.vy = 0;
 			this.grounded = true;
 		}
+		const pushed = depenetrateCircle(nx, nz, RADIUS, this.nearBoxes(nx, nz, .93), (b) => {
+			if (!isWallBox(b)) return true;
+			if (ny + HEIGHT <= b.minY || ny >= b.maxY) return true;
+			return false;
+		});
+		nx = pushed.x;
+		nz = pushed.z;
 		this.px = nx;
 		this.py = ny;
 		this.pz = nz;
@@ -7955,8 +8314,19 @@ var CrimsonGame = class {
 			poseHunter(this.hunter, this.bob, this.grounded, Math.hypot(this.vx, this.vz), this.pitch, w?.view ?? 0, this.time, 0);
 		}
 		tickCrystal(this.time, this.scene.fog);
+		tickHolo(this.time);
 		this.shapes?.updateAllGraphics?.(dt);
 		this.world?.flashLightning?.(this.time);
+		const wp = getWaypoint();
+		if (wp) {
+			if (!this.wpBeam) {
+				this.wpBeam = createHoloBeam(8255999);
+				this.scene.add(this.wpBeam);
+			}
+			this.wpBeam.visible = true;
+			this.wpBeam.position.set(wp.x, 0, wp.z);
+			this.wpBeam.rotation.y = this.time * .65;
+		} else if (this.wpBeam) this.wpBeam.visible = false;
 		if (fps) this.camera.position.set(0, 0, 0);
 		else if (cam === "tps") this.camera.position.set(.55, .22, 2.6);
 		else this.camera.position.set(.15, .55, 5.4);
@@ -8129,7 +8499,7 @@ var CrimsonGame = class {
 	exposeControls() {
 		if (this.disposed) return;
 		const probe = {
-			engine: 6,
+			engine: 7,
 			getYaw: () => this.yaw,
 			getSpeed: () => Math.hypot(this.vx, this.vz),
 			getGrounded: () => this.grounded,
@@ -8157,7 +8527,7 @@ var CrimsonGame = class {
 				this.grounded = true;
 			},
 			dump: () => ({
-				engine: 6,
+				engine: 7,
 				simReady: this.simReady,
 				paused: this.paused,
 				running: this.running,
@@ -8189,7 +8559,10 @@ var CrimsonGame = class {
 				recoil: this.recoilSim.dump(),
 				checkpoint: this.checkpoint?.id,
 				flipT: this.flipT,
-				navBlocked: this.nav?.blockedAt(this.px, this.pz)
+				navBlocked: this.nav?.blockedAt(this.px, this.pz),
+				shapeCount: this.shapes ? Object.keys(this.shapes.getAllShapeNumbers?.() || {}).length : 0,
+				colliders: this.hash?.all?.length || 0,
+				waypoint: getWaypoint()?.id || null
 			})
 		};
 		this._probe = probe;

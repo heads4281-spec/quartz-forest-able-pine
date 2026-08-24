@@ -19890,6 +19890,104 @@ var PlaneGeometry = class PlaneGeometry extends BufferGeometry {
 	}
 };
 /**
+* A class for generating a two-dimensional ring geometry.
+*
+* ```js
+* const geometry = new THREE.RingGeometry( 1, 5, 32 );
+* const material = new THREE.MeshBasicMaterial( { color: 0xffff00, side: THREE.DoubleSide } );
+* const mesh = new THREE.Mesh( geometry, material );
+* scene.add( mesh );
+* ```
+*
+* @augments BufferGeometry
+* @demo scenes/geometry-browser.html#RingGeometry
+*/
+var RingGeometry = class RingGeometry extends BufferGeometry {
+	/**
+	* Constructs a new ring geometry.
+	*
+	* @param {number} [innerRadius=0.5] - The inner radius of the ring.
+	* @param {number} [outerRadius=1] - The outer radius of the ring.
+	* @param {number} [thetaSegments=32] - Number of segments. A higher number means the ring will be more round. Minimum is `3`.
+	* @param {number} [phiSegments=1] - Number of segments per ring segment. Minimum is `1`.
+	* @param {number} [thetaStart=0] - Starting angle in radians.
+	* @param {number} [thetaLength=Math.PI*2] - Central angle in radians.
+	*/
+	constructor(innerRadius = .5, outerRadius = 1, thetaSegments = 32, phiSegments = 1, thetaStart = 0, thetaLength = Math.PI * 2) {
+		super();
+		this.type = "RingGeometry";
+		/**
+		* Holds the constructor parameters that have been
+		* used to generate the geometry. Any modification
+		* after instantiation does not change the geometry.
+		*
+		* @type {Object}
+		*/
+		this.parameters = {
+			innerRadius,
+			outerRadius,
+			thetaSegments,
+			phiSegments,
+			thetaStart,
+			thetaLength
+		};
+		thetaSegments = Math.max(3, thetaSegments);
+		phiSegments = Math.max(1, phiSegments);
+		const indices = [];
+		const vertices = [];
+		const normals = [];
+		const uvs = [];
+		let radius = innerRadius;
+		const radiusStep = (outerRadius - innerRadius) / phiSegments;
+		const vertex = new Vector3();
+		const uv = new Vector2();
+		for (let j = 0; j <= phiSegments; j++) {
+			for (let i = 0; i <= thetaSegments; i++) {
+				const segment = thetaStart + i / thetaSegments * thetaLength;
+				vertex.x = radius * Math.cos(segment);
+				vertex.y = radius * Math.sin(segment);
+				vertices.push(vertex.x, vertex.y, vertex.z);
+				normals.push(0, 0, 1);
+				uv.x = (vertex.x / outerRadius + 1) / 2;
+				uv.y = (vertex.y / outerRadius + 1) / 2;
+				uvs.push(uv.x, uv.y);
+			}
+			radius += radiusStep;
+		}
+		for (let j = 0; j < phiSegments; j++) {
+			const thetaSegmentLevel = j * (thetaSegments + 1);
+			for (let i = 0; i < thetaSegments; i++) {
+				const segment = i + thetaSegmentLevel;
+				const a = segment;
+				const b = segment + thetaSegments + 1;
+				const c = segment + thetaSegments + 2;
+				const d = segment + 1;
+				indices.push(a, b, d);
+				indices.push(b, c, d);
+			}
+		}
+		this.setIndex(indices);
+		this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+		this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
+		this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+	}
+	copy(source) {
+		super.copy(source);
+		this.parameters = Object.assign({}, source.parameters);
+		return this;
+	}
+	/**
+	* Factory method for creating an instance of this class from the given
+	* JSON object.
+	*
+	* @param {Object} data - A JSON object representing the serialized geometry.
+	* @return {RingGeometry} A new instance.
+	*/
+	static fromJSON(data) {
+		return new RingGeometry(data.innerRadius, data.outerRadius, data.thetaSegments, data.phiSegments, data.thetaStart, data.thetaLength);
+	}
+};
+/**
 * Creates an one-sided polygonal geometry from one or more path shapes.
 *
 * ```js
@@ -36026,4 +36124,4 @@ var WebGLRenderer = class {
 	}
 };
 //#endregion
-export { Points as A, TextureLoader as B, MeshBasicMaterial as C, PerspectiveCamera as D, OctahedronGeometry as E, SRGBColorSpace as F, TorusGeometry as H, Scene as I, Shape as L, Quaternion as M, Raycaster as N, PlaneGeometry as O, RepeatWrapping as P, ShapeGeometry as R, Mesh as S, Object3D as T, Vector2 as U, Timer as V, Vector3 as W, HemisphereLight as _, CanvasTexture as a, LinearMipmapLinearFilter as b, ClampToEdgeWrapping as c, CylinderGeometry as d, DirectionalLight as f, Group as g, Fog as h, BufferGeometry as i, PointsMaterial as j, PointLight as k, Color as l, ExtrudeGeometry as m, BoxGeometry as n, CapsuleGeometry as o, DynamicDrawUsage as p, BufferAttribute as r, CircleGeometry as s, WebGLRenderer as t, ConeGeometry as u, InstancedMesh as v, MeshStandardMaterial as w, MathUtils as x, LinearFilter as y, SphereGeometry as z };
+export { PointLight as A, ShapeGeometry as B, Mesh as C, OctahedronGeometry as D, Object3D as E, RepeatWrapping as F, Vector2 as G, TextureLoader as H, RingGeometry as I, Vector3 as K, SRGBColorSpace as L, PointsMaterial as M, Quaternion as N, PerspectiveCamera as O, Raycaster as P, Scene as R, MathUtils as S, MeshStandardMaterial as T, Timer as U, SphereGeometry as V, TorusGeometry as W, Group as _, CanvasTexture as a, LinearFilter as b, ClampToEdgeWrapping as c, CylinderGeometry as d, DirectionalLight as f, Fog as g, Float32BufferAttribute as h, BufferGeometry as i, Points as j, PlaneGeometry as k, Color as l, ExtrudeGeometry as m, BoxGeometry as n, CapsuleGeometry as o, DynamicDrawUsage as p, BufferAttribute as r, CircleGeometry as s, WebGLRenderer as t, ConeGeometry as u, HemisphereLight as v, MeshBasicMaterial as w, LinearMipmapLinearFilter as x, InstancedMesh as y, Shape as z };

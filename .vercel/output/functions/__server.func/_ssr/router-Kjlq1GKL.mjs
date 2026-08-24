@@ -1,9 +1,10 @@
-import { i as __toESM, n as __exportAll } from "../_runtime.mjs";
-import { I as require_jsx_runtime, L as require_react, _ as useRouter, f as createRouter, g as createRootRoute, h as createFileRoute, l as Scripts, m as lazyRouteComponent, p as Outlet, u as HeadContent } from "../_libs/@tanstack/react-router+[...].mjs";
+import { o as __toESM, r as __exportAll } from "../_runtime.mjs";
+import { B as require_react, b as require_jsx_runtime, f as createRouter, g as createRootRoute, h as createFileRoute, l as Scripts, m as lazyRouteComponent, p as Outlet, u as HeadContent, y as useRouter } from "../_libs/@tanstack/react-router+[...].mjs";
+import { Gt as literal, Jt as object, Qt as union, Zt as string, qt as number } from "../_libs/@better-auth/core+[...].mjs";
 import { r as TriangleAlert } from "../_libs/lucide-react.mjs";
-import { a as union, i as string, n as number, r as object, t as literal } from "../_libs/zod.mjs";
-//#region node_modules/.nitro/vite/services/ssr/assets/router-BwsMyKof.js
-var router_BwsMyKof_exports = /* @__PURE__ */ __exportAll({ getRouter: () => getRouter });
+import { n as auth } from "./server-DrZIKzAh.mjs";
+//#region node_modules/.nitro/vite/services/ssr/assets/router-Kjlq1GKL.js
+var router_Kjlq1GKL_exports = /* @__PURE__ */ __exportAll({ getRouter: () => getRouter });
 var import_react = /* @__PURE__ */ __toESM(require_react());
 var import_jsx_runtime = require_jsx_runtime();
 function AppErrorComponent({ error }) {
@@ -272,15 +273,15 @@ function PreviewHostBridge() {
 	}, [router]);
 	return null;
 }
-var styles_default = "/assets/styles-CWkAON8v.css";
+var styles_default = "/assets/styles-CIDHHb7z.css";
 var APP_NAME = "CRIMSON SOVEREIGN";
-var Route$1 = createRootRoute({
+var Route$3 = createRootRoute({
 	head: () => ({
 		meta: [
 			{ charSet: "utf-8" },
 			{
 				name: "viewport",
-				content: "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+				content: "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
 			},
 			{ title: APP_NAME },
 			{
@@ -288,8 +289,32 @@ var Route$1 = createRootRoute({
 				content: "#07040a"
 			},
 			{
+				name: "color-scheme",
+				content: "dark"
+			},
+			{
+				name: "mobile-web-app-capable",
+				content: "yes"
+			},
+			{
+				name: "apple-mobile-web-app-capable",
+				content: "yes"
+			},
+			{
+				name: "apple-mobile-web-app-title",
+				content: APP_NAME
+			},
+			{
+				name: "application-name",
+				content: APP_NAME
+			},
+			{
+				name: "format-detection",
+				content: "telephone=no"
+			},
+			{
 				name: "description",
-				content: "First-person mythic shooter. Walk the six names of Aelith the Crimson through a Type VII palace of living runes."
+				content: "First-person mythic shooter. Walk the six names of Aelith the Crimson plus extra courts — Kaelith Forge, Vespera Hollow, Ankh Spire — through a Type VII palace of living runes."
 			}
 		],
 		links: [
@@ -309,6 +334,10 @@ var Route$1 = createRootRoute({
 			{
 				rel: "apple-touch-icon",
 				href: "/__grok/icon-180.png"
+			},
+			{
+				rel: "author",
+				href: "https://github.com/heads4281-spec"
 			}
 		]
 	}),
@@ -322,13 +351,32 @@ var Route$1 = createRootRoute({
 		] })]
 	})
 });
-var $$splitComponentImporter = () => import("./routes-BLhG3tWY.mjs").then((n) => n.t);
-var rootRouteChildren = { IndexRoute: createFileRoute("/")({ component: lazyRouteComponent($$splitComponentImporter, "component") }).update({
-	id: "/",
-	path: "/",
-	getParentRoute: () => Route$1
-}) };
-var routeTree = Route$1._addFileChildren(rootRouteChildren)._addFileTypes();
+var $$splitComponentImporter$1 = () => import("./routes-tjRiSikm.mjs").then((n) => n.t);
+var Route$2 = createFileRoute("/")({ component: lazyRouteComponent($$splitComponentImporter$1, "component") });
+var $$splitComponentImporter = () => import("./login-Da5b95eY.mjs");
+var Route$1 = createFileRoute("/login")({ component: lazyRouteComponent($$splitComponentImporter, "component") });
+var Route = createFileRoute("/api/auth/$")({ server: { handlers: {
+	GET: ({ request }) => auth.handler(request),
+	POST: ({ request }) => auth.handler(request)
+} } });
+var rootRouteChildren = {
+	IndexRoute: Route$2.update({
+		id: "/",
+		path: "/",
+		getParentRoute: () => Route$3
+	}),
+	LoginRoute: Route$1.update({
+		id: "/login",
+		path: "/login",
+		getParentRoute: () => Route$3
+	}),
+	ApiAuthSplatRoute: Route.update({
+		id: "/api/auth/$",
+		path: "/api/auth/$",
+		getParentRoute: () => Route$3
+	})
+};
+var routeTree = Route$3._addFileChildren(rootRouteChildren)._addFileTypes();
 function getRouter() {
 	return createRouter({
 		routeTree,
@@ -336,4 +384,4 @@ function getRouter() {
 	});
 }
 //#endregion
-export { getRouter, router_BwsMyKof_exports as t };
+export { getRouter, router_Kjlq1GKL_exports as t };

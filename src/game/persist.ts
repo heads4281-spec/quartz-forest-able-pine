@@ -31,6 +31,9 @@ export const CHECKPOINTS: Checkpoint[] = [
   { id: "nyxara", name: "The Night Ascendant", x: -46, y: 8.4, z: -48, yaw: 0.4 },
   { id: "gate", name: "Palace Gate", x: 0, y: 0, z: -38, yaw: 0 },
   { id: "throne", name: "Throne Approach", x: 0, y: 0, z: -8, yaw: 0 },
+  { id: "kaelith", name: "Kaelith Forge", x: 78, y: 0, z: 68, yaw: -Math.PI / 2 },
+  { id: "vespera", name: "Vespera Hollow", x: -78, y: 0, z: 68, yaw: Math.PI / 2 },
+  { id: "ankh-spire", name: "Ankh Spire", x: 78, y: 0, z: -72, yaw: Math.PI },
 ];
 
 export function emptySave(code = "63821"): RunSave {
@@ -62,8 +65,9 @@ export function loadRun(): RunSave | null {
 export function saveRun(save: RunSave) {
   try {
     localStorage.setItem(KEY, JSON.stringify(save));
+    window.dispatchEvent(new CustomEvent("crimson-run-save"));
   } catch {
-    /* quota */
+    /* quota / ssr */
   }
 }
 

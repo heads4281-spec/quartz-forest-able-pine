@@ -1,6 +1,6 @@
-/** Engine 5 — spatial hash, capsule queries, swept projectiles. */
+/** Engine 7 — spatial hash, capsule queries, swept projectiles, SAT depenetration. */
 
-export const ENGINE = 6;
+export const ENGINE = 7;
 
 export type AABB = {
   minX: number;
@@ -21,27 +21,35 @@ export class SpatialHash {
     this.cell = cell;
   }
 
-  rebuild(list: AABB[]) {
-    this.all = list;
+  clear() {
     this.map.clear();
+    this.all = [];
+  }
+
+  insert(b: AABB) {
+    this.all.push(b);
     const c = this.cell;
-    for (const b of list) {
-      const x0 = Math.floor(b.minX / c);
-      const x1 = Math.floor(b.maxX / c);
-      const z0 = Math.floor(b.minZ / c);
-      const z1 = Math.floor(b.maxZ / c);
-      for (let x = x0; x <= x1; x++) {
-        for (let z = z0; z <= z1; z++) {
-          const k = `${x},${z}`;
-          let arr = this.map.get(k);
-          if (!arr) {
-            arr = [];
-            this.map.set(k, arr);
-          }
-          arr.push(b);
+    const x0 = Math.floor(b.minX / c);
+    const x1 = Math.floor(b.maxX / c);
+    const z0 = Math.floor(b.minZ / c);
+    const z1 = Math.floor(b.maxZ / c);
+    for (let x = x0; x <= x1; x++) {
+      for (let z = z0; z <= z1; z++) {
+        const k = `${x},${z}`;
+        let arr = this.map.get(k);
+        if (!arr) {
+          arr = [];
+          this.map.set(k, arr);
         }
+        arr.push(b);
       }
     }
+  }
+
+  rebuild(list: AABB[]) {
+    this.map.clear();
+    this.all = [];
+    for (const b of list) this.insert(b);
   }
 
   query(x: number, z: number, r: number): AABB[] {
@@ -80,6 +88,14 @@ export function circleHitsAABB(x: number, z: number, r: number, b: AABB) {
   const dx = x - cx;
   const dz = z - cz;
   return dx * dx + dz * dz < r * r;
+}
+
+/** Capsule (Y-up) vs AABB — body from y to y+h, radius r on XZ. */
+export function capsuleHitsAABB(x: number, y: number, z: number, r: number, h: number, b: AABB) {
+  const feet = y + 0.02;
+  const head = y + h - 0.02;
+  if (head <= b.minY || feet >= b.maxY) return false;
+  return circleHitsAABB(x, z, r, b);
 }
 
 /** First hit t in [0,1] of a moving sphere vs an AABB, or null. */
@@ -126,6 +142,64 @@ export function sweepSphereAABB(
     if (tmin > tmax) return null;
   }
   return tmin;
+}
+
+export function earliestSweep(
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+  r: number,
+  boxes: AABB[],
+  skip?: (b: AABB) => boolean,
+): number {
+  let tBest = 1;
+  for (const b of boxes) {
+    if (skip?.(b)) continue;
+    const t = sweepSphereAABB(x0, y0, z0, x1, y1, z1, r, b);
+    if (t == null) continue;
+    if (t < 0.002) continue;
+    if (t < tBest) tBest = Math.max(0, t - 0.002);
+  }
+  return tBest;
+}
+
+/** Push a circle out of overlapping AABBs along the axis of least penetration. */
+export function depenetrateCircle(x: number, z: number, r: number, boxes: AABB[], skip?: (b: AABB) => boolean) {
+  let px = x;
+  let pz = z;
+  for (const b of boxes) {
+    if (skip?.(b)) continue;
+    if (!circleHitsAABB(px, pz, r, b)) continue;
+    const cx = Math.max(b.minX, Math.min(px, b.maxX));
+    const cz = Math.max(b.minZ, Math.min(pz, b.maxZ));
+    let dx = px - cx;
+    let dz = pz - cz;
+    const d = Math.hypot(dx, dz);
+    if (d < 1e-6) {
+      const left = px - (b.minX - r);
+      const right = b.maxX + r - px;
+      const near = b.minZ - r - pz;
+      const far = b.maxZ + r - pz;
+      const m = Math.min(left, right, Math.abs(near), far);
+      if (m === left) px = b.minX - r;
+      else if (m === right) px = b.maxX + r;
+      else if (m === Math.abs(near)) pz = b.minZ - r;
+      else pz = b.maxZ + r;
+      continue;
+    }
+    const push = r - d + 0.002;
+    px += (dx / d) * push;
+    pz += (dz / d) * push;
+  }
+  return { x: px, z: pz };
+}
+
+export function isWallBox(b: AABB) {
+  if (b.id === "ground") return false;
+  return b.maxY - b.minY > 0.72;
 }
 
 export function lerp(a: number, b: number, t: number) {

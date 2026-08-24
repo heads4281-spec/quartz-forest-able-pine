@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type PointerEvent } from "react";
-import { ChevronLeft, ChevronRight, Pause, Volume2, VolumeX } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Volume2, VolumeX, Github, Maximize2 } from "lucide-react";
 import { padCode, loadSavedCode, cycleLink } from "./codes";
 import { CONTROL_LEGEND, PAD_BLURB } from "./input-map";
 import { NAMES, OPENING, WEAPONS, BRIEFING_BEATS, CODEX_SECTIONS, TITLE_LEAD, CHARACTERS, CATS } from "./story";
@@ -8,8 +8,23 @@ import { SkillMark } from "./SkillMark";
 import { useGame } from "./store";
 import type { CrimsonGame } from "./engine";
 import { preloadArt } from "./assets";
-import { drawSatNav, worldToMapUV, MAP_LANDMARKS, onMapArtReady } from "./map-art";
+import { drawSatNav, onMapArtReady } from "./map-art";
 import { loadRun } from "./persist";
+import { CloudSync, AuthSlot } from "./auth-ui";
+import {
+  drawHoloAtlas,
+  EXTRA_MAPS,
+  GITHUB_PROFILE,
+  GITHUB_REPO,
+  HOLO_ATLAS_HREF,
+  EXTRA_MAPS_HREF,
+  SHAPE_ENGINE_HREF,
+  COLLISION_LAB_HREF,
+  getWaypoint,
+  lockWaypoint,
+  pickHoloTarget,
+  toggleFullscreen,
+} from "./holo-map";
 
 export function GameApp() {
   const screen = useGame((s) => s.screen);
@@ -43,6 +58,7 @@ export function GameApp() {
 
   return (
     <div className="relative h-dvh w-full overflow-hidden bg-bg font-sans text-fg">
+      <CloudSync />
       {playing ? <PlayView key={runId} /> : null}
       {screen === "title" ? <Title /> : null}
       {screen === "briefing" ? <Briefing /> : null}
@@ -375,7 +391,7 @@ function PulseMap() {
       if (!c) return;
       const ctx = c.getContext("2d");
       if (!ctx) return;
-      drawSatNav(ctx, c.width, c.height, map);
+      drawSatNav(ctx, c.width, c.height, map, getWaypoint());
     };
     onMapArtReady(paint);
     paint();
@@ -474,45 +490,84 @@ function WeaponBag() {
 function AtlasMap() {
   const atlas = useGame((s) => s.hud.atlas);
   const map = useGame((s) => s.hud.map);
+  const ref = useRef<HTMLCanvasElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [wp, setWp] = useState(getWaypoint());
+  useEffect(() => {
+    if (!atlas) return;
+    let raf = 0;
+    const loop = (t: number) => {
+      const c = ref.current;
+      if (!c) return;
+      const ctx = c.getContext("2d");
+      if (ctx) drawHoloAtlas(ctx, c.width, c.height, map, t);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [atlas, map]);
   if (!atlas || !map) return null;
-  const you = worldToMapUV(map.x, map.z);
   return (
-    <div className="absolute inset-0 z-30 grid place-items-center bg-bg/80 p-4">
-      <div className="relative w-[min(920px,96vw)]">
-        <img src="/ui/world-map.jpg" alt="Crimson Sovereign open world" className="w-full rounded-md border border-crimson/40" />
-        {MAP_LANDMARKS.filter((m) => m.kind === "rune").map((m) => {
-          const uv = worldToMapUV(m.x, m.z);
-          const on = map.runes.includes(m.id);
-          return (
-            <span
-              key={m.id}
-              className={`absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-ember ${on ? "bg-crimson" : "bg-ember"}`}
-              style={{ left: `${uv.u * 100}%`, top: `${uv.v * 100}%` }}
-              title={m.label || m.id}
-            />
-          );
-        })}
-        {(map.marks || []).filter((m) => m.kind === "foe").slice(0, 24).map((m, i) => {
-          const uv = worldToMapUV(m.x, m.z);
-          return (
-            <span
-              key={`foe-${i}`}
-              className="absolute size-1.5 -translate-x-1/2 -translate-y-1/2 bg-crimson"
-              style={{ left: `${uv.u * 100}%`, top: `${uv.v * 100}%` }}
-            />
-          );
-        })}
-        <span
-          className="absolute size-0 border-x-[7px] border-b-[12px] border-x-transparent border-b-crimson -translate-x-1/2 -translate-y-full"
-          style={{ left: `${you.u * 100}%`, top: `${you.v * 100}%` }}
+    <div className="absolute inset-0 z-30 grid place-items-center bg-bg/85 p-3">
+      <div ref={wrapRef} className="holo-frame relative w-[min(920px,96vw)] overflow-hidden rounded-md border border-crimson/40 bg-raised">
+        <canvas
+          ref={ref}
+          width={960}
+          height={640}
+          className="h-auto w-full cursor-crosshair"
+          aria-label="Holographic atlas"
+          onClick={(e) => {
+            const c = ref.current;
+            if (!c) return;
+            const r = c.getBoundingClientRect();
+            const nx = (e.clientX - r.left) / r.width;
+            const ny = (e.clientY - r.top) / r.height;
+            setWp(pickHoloTarget(nx, ny));
+          }}
         />
-        <button
-          type="button"
-          className="absolute right-2 top-2 rounded-md border border-border bg-bg/80 px-3 py-1 font-display text-xs tracking-widest text-fg"
-          onClick={() => window.__crimsonInput?.map?.()}
-        >
-          Close · M
-        </button>
+        <div className="absolute left-2 top-2 flex max-w-[70%] flex-wrap gap-1">
+          {EXTRA_MAPS.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              className="holo-chip rounded-sm border bg-bg/80 px-2 py-1 font-display text-[0.55rem] tracking-widest text-ember"
+              onClick={() => setWp(lockWaypoint(m.id))}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+        <div className="absolute right-2 top-2 flex flex-wrap justify-end gap-1">
+          <button
+            type="button"
+            className="rounded-md border border-border bg-bg/80 px-3 py-1 font-display text-xs tracking-widest text-fg"
+            onClick={() => toggleFullscreen(wrapRef.current)}
+          >
+            Fullscreen
+          </button>
+          <a
+            href={HOLO_ATLAS_HREF}
+            className="rounded-md border border-border bg-bg/80 px-3 py-1 font-display text-xs tracking-widest text-holo"
+          >
+            HTML5 atlas
+          </a>
+          <a
+            href={SHAPE_ENGINE_HREF}
+            className="rounded-md border border-border bg-bg/80 px-3 py-1 font-display text-xs tracking-widest text-holo"
+          >
+            Shapes
+          </a>
+          <button
+            type="button"
+            className="rounded-md border border-border bg-bg/80 px-3 py-1 font-display text-xs tracking-widest text-fg"
+            onClick={() => window.__crimsonInput?.map?.()}
+          >
+            Close · M
+          </button>
+        </div>
+        <p className="pointer-events-none absolute bottom-2 left-2 font-mono text-[0.65rem] tracking-widest text-holo">
+          {wp ? `WAYPOINT · ${wp.label}` : "CLICK A COURT TO LOCK A WAYPOINT"}
+        </p>
       </div>
     </div>
   );
@@ -701,6 +756,9 @@ function Title() {
         style={{ background: "radial-gradient(ellipse at 50% 30%, #2a0505 0%, #0a0000 52%, #000 100%)" }}
       />
       <div className="relative flex min-h-dvh flex-col items-center px-6 pb-16 pt-14 text-center">
+        <div className="absolute right-4 top-4 z-10 sm:right-6 sm:top-6">
+          <AuthSlot />
+        </div>
         <p className="font-display text-[0.85rem] tracking-[0.45em] text-crimson/80">TYPE VII · FULL COLOUR CYCLE</p>
         <h1
           className="mt-4 font-display text-[clamp(2.8rem,8vw,5.2rem)] leading-none tracking-[0.12em] text-crimson"
@@ -734,6 +792,7 @@ function Title() {
             maxLength={5}
             inputMode="numeric"
             aria-label="Rune code"
+            suppressHydrationWarning
             className="mx-2 h-9 w-[90px] border border-[#660000] bg-[#1a0505] text-center font-mono tracking-[0.2em] text-fg caret-crimson"
           />
           · 100 000 galactic myth cycles
@@ -772,6 +831,47 @@ function Title() {
           >
             Settings
           </button>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 px-3 py-1 font-display text-xs tracking-[0.2em] text-muted hover:text-fg"
+            onClick={() => toggleFullscreen()}
+          >
+            <Maximize2 className="size-3" />
+            Fullscreen
+          </button>
+          <a
+            href={GITHUB_PROFILE}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 px-3 py-1 font-display text-xs tracking-[0.2em] text-muted hover:text-fg"
+          >
+            <Github className="size-3" />
+            GitHub
+          </a>
+          <a
+            href={HOLO_ATLAS_HREF}
+            className="px-3 py-1 font-display text-xs tracking-[0.2em] text-holo hover:text-fg"
+          >
+            Holo atlas
+          </a>
+          <a
+            href={SHAPE_ENGINE_HREF}
+            className="px-3 py-1 font-display text-xs tracking-[0.2em] text-holo hover:text-fg"
+          >
+            Shape engine
+          </a>
+          <a
+            href={COLLISION_LAB_HREF}
+            className="px-3 py-1 font-display text-xs tracking-[0.2em] text-muted hover:text-fg"
+          >
+            Collision
+          </a>
+          <a
+            href={EXTRA_MAPS_HREF}
+            className="px-3 py-1 font-display text-xs tracking-[0.2em] text-ember hover:text-fg"
+          >
+            Extra maps
+          </a>
         </div>
         <CharacterPick />
         <FeaturedSkills />
@@ -1303,6 +1403,26 @@ function PauseMenu() {
           </Ghost>
           <Ghost onClick={() => openSettings("paused")}>Settings</Ghost>
           <Ghost onClick={() => setScreen("title")}>Quit to title</Ghost>
+          <a
+            href={GITHUB_REPO}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center justify-center gap-2 rounded-md border border-border bg-raised px-5 py-3 font-display text-sm tracking-[0.12em] text-fg"
+          >
+            GitHub · heads4281-spec
+          </a>
+          <a
+            href={HOLO_ATLAS_HREF}
+            className="inline-flex items-center justify-center gap-2 rounded-md border border-border bg-raised px-5 py-3 font-display text-sm tracking-[0.12em] text-holo"
+          >
+            HTML5 holographic atlas
+          </a>
+          <a
+            href={SHAPE_ENGINE_HREF}
+            className="inline-flex items-center justify-center gap-2 rounded-md border border-border bg-raised px-5 py-3 font-display text-sm tracking-[0.12em] text-holo"
+          >
+            Shape engine
+          </a>
         </div>
         <p className="mt-5 text-xs leading-relaxed text-subtle">{PAD_BLURB}</p>
       </div>
